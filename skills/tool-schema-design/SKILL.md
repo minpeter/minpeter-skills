@@ -144,7 +144,7 @@ A target ID must identify the actual contract, not merely the company:
   "id": "gemini.generateContent.function.parametersJsonSchema",
   "provider": "google",
   "api_surface": "generateContent.FunctionDeclaration.parametersJsonSchema",
-  "api_version": "v1beta",
+  "api_version": "v1",
   "model": "<exact model snapshot>",
   "strict": false,
   "sdk": "<name or raw-http>",
@@ -217,7 +217,9 @@ house decisions:
   null unions to `nullable`. For new Gemini projects, prefer the **Interactions
   API** (GA June 2026), which accepts JSON Schema directly in `parameters` and
   `response_format.schema`. In Python `google-genai` 2.18.0+, callables emit
-  `parameters_json_schema` by default.
+  `parameters_json_schema` by default. For large catalogs, **Gemini API Tool
+  Retrieval** (2026-11-19) loads parameter schemas on demand while preserving
+  the prefix cache.
 - **DeepSeek strict beta**: use the beta base URL and set every function strict.
   Close every object, require every property, filter formats to the documented
   allowlist, and remove unsupported length and array-size constraints only with
@@ -255,9 +257,11 @@ house decisions:
   though `2025`-era SDKs wrap non-object roots in `{ "result": ... }`). For a
   no-argument tool use `{ "type": "object", "properties": {}, "required": [], "additionalProperties": false }`.
   Keep `inputSchema` compact (some hosts like OpenAI Codex silently strip
-  descriptions/refs above 5,000 bytes), keep `tools/list` order deterministic,
-  emit `ttlMs`/`cacheScope`, and validate arguments on the server regardless of
-  host behavior.
+  descriptions/refs above 5,000 bytes), enforce catalog-wide `tools/list` +
+  `instructions` byte/token budgets (`C35`), emit canonical byte-identical
+  serialization without mid-session schema mutation (so prompt caches stay
+  intact), emit `ttlMs`/`cacheScope`, and validate arguments on the server
+  regardless of host behavior.
 
 Unprofiled providers are not "OpenAI strict" merely because their transport is
 OpenAI-compatible. Add a target profile only after official-doc review and a
@@ -268,18 +272,27 @@ wire conformance test.
 - **Names**: self-describing `verb_noun` or service-prefixed names. Keep names
   stable after deployment.
 - **Descriptions**: state what the tool does, when to use it, when not to use it
-  and the alternative, what it returns, and material caveats.
-- **Catalog size**: expose the smallest relevant active set. Use native
-  `defer_loading` / `tool_search`, `allowed_tools` (to preserve prompt cache),
-  or Code Mode / programmatic tool calling for large typed catalogs rather than
-  sending the long tail on every turn.
+  and the alternative, what it returns, and material caveats. Write for routing
+  (~100-token target), move multi-step playbooks into lazily loaded skills, and
+  periodically **unhobble** obsolete boosters as models improve.
+- **Catalog size & surface choice**: expose the smallest relevant active set.
+  Load a few dozen tools directly (split around ~10 overlapping tools); use
+  native `defer_loading` / `tool_search`, `allowed_tools` (to preserve prompt
+  cache), **Skills over MCP**, or Code Mode / programmatic tool calling for
+  large typed catalogs rather than sending the long tail on every turn. Compare
+  MCP vs CLI on the **stateful REPL vs stateless** axis and team governance
+  needs (see `references/authoring.md`).
 - **Outputs**: return compact high-signal data and stable semantic IDs. When
-  using MCP, pair `outputSchema` and `structuredContent` where useful, while
-  watching `outputSchema` token bloat in `tools/list`.
-- **Errors**: separate protocol errors (`-32602`), mid-call input requests
-  (`resultType: "input_required"`), and model-visible execution errors
-  (`isError: true`). Execution errors say what must change and whether retry is
-  safe.
+  using MCP, pair `outputSchema` and `structuredContent` where useful (enabling
+  typed Code Mode stubs), watch `outputSchema` token bloat, avoid copying audit
+  logs into model-visible text (**no audit echo**), redact PII after risk
+  scoring, and use short-lived signed URLs for large out-of-band files.
+- **Errors & interaction**: separate protocol errors (`-32602`), mid-call input
+  requests (`resultType: "input_required"`), and model-visible execution errors
+  (`isError: true`). Execution errors say what must change (enumerating allowed
+  values/recovery commands) and whether retry is safe. Handle headless/CI cancel
+  and timeout for MCP elicitation (`C36`), and consider a standalone feedback
+  tool paired with optional `intent`/`rationale`.
 - **Mutations**: make retries idempotent or provide idempotency keys.
 - **Security**: treat the **entire** remote tool definition (name, description,
   parameter names/descriptions, `enum`, `title`, `outputSchema`, `annotations`,
@@ -289,7 +302,9 @@ wire conformance test.
   external `$ref` fetches, bound schema evaluation against DoS, and enforce
   authorization/consent outside the model.
 - **Evals**: test tool selection, argument validity, multi-call recovery,
-  latency, tokens, retries, and execution safety on held-out tasks.
+  latency, **price-weighted cost per completed task**, with-vs-without MCP
+  counterfactuals, passing-run trajectories (for silent thrash), retries, and
+  execution safety on held-out tasks.
 
 Writing templates are in
 [`references/authoring.md`](references/authoring.md). Failure modes and research
