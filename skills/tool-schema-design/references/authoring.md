@@ -70,7 +70,7 @@ useful:
 
 ```text
 "symbol": "Exchange ticker symbol, for example AAPL."
-"window_start": "Inclusive ISO 8601 timestamp with UTC offset, for example 2026-08-05T09:00:00+09:00."
+"window_start": "Inclusive ISO 8601 timestamp with UTC offset, for example 2026-12-18T09:00:00+09:00."
 "organizer_tz": "IANA time zone, for example Asia/Seoul."
 "radius_m": "Search radius in metres, greater than 0."
 ```
@@ -159,22 +159,23 @@ returning an unbounded dump.
   architectural choice, not a default: it requires sandbox isolation, conflicts
   with `strict: true` on Anthropic, and can underperform simple CLI/tool calls
   on small catalogs or certain models.
-- **MCP vs CLI vs Code Mode & catalog sizing**:
-  - **Stateful REPL vs stateless calls** is the real axis, not MCP vs CLI. CLIs
-    win when paired with a persistent-state shell/filesystem and bulk local
-    files, but are lossy (cannot enumerate operations or dangerous actions
-    without running them) and require a full sandbox. MCP provides an indexable
-    catalog, typed outputs, and consistent auth.
-  - **Team/governance threshold**: solo workflows can rely on CLI + API keys;
-    multi-user teams need per-caller permissions, revocation, and auditability
-    (MCP).
-  - **Catalog-size calibration**: a few dozen tools should usually be loaded
-    directly — search/gateway machinery pays off at hundreds or thousands of
-    tools. Tool count itself is a selection-accuracy lever: prune unused tools
-    and consider splitting or scoping around **~10 overlapping tools**.
-  - **Skills over MCP**: tools and descriptions declare *what* a server can do;
-    pair them with versioned, lazily loaded skills/playbooks for *how* to run
-    multi-step workflows end-to-end.
+### Choosing the surface: MCP vs CLI vs Code Mode
+
+- **Stateful REPL vs stateless calls** is the real axis, not MCP vs CLI. CLIs
+  win when paired with a persistent-state shell/filesystem and bulk local files,
+  but are lossy (cannot enumerate operations or dangerous actions without
+  running them) and require a full sandbox. MCP provides an indexable catalog,
+  typed outputs, and consistent auth.
+- **Team/governance threshold**: solo workflows can rely on CLI + API keys;
+  multi-user teams need per-caller permissions, revocation, and auditability
+  (MCP).
+- **Catalog-size calibration**: a few dozen tools should usually be loaded
+  directly — search/gateway machinery pays off at hundreds or thousands of
+  tools. Tool count itself is a selection-accuracy lever: prune unused tools and
+  consider splitting or scoping around **~10 overlapping tools**.
+- **Skills over MCP**: tools and descriptions declare *what* a server can do;
+  pair them with versioned, lazily loaded skills/playbooks for *how* to run
+  multi-step workflows end-to-end.
 - **Prompt-cache & serialization stability**: tool definitions and schemas sit
   in the cached static prefix. Emit canonical, deterministic JSON key ordering
   across requests and avoid adding, removing, or mutating tool schemas

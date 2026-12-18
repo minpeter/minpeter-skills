@@ -229,9 +229,9 @@ preserves or inlines it without changing requiredness or object policy.
 
 ### C18: recursive refs
 
-Use a linked-list or tree schema. Expected results differ sharply: OpenAI and
-current Fireworks document recursion, xAI documents non-circular refs only, and
-Bedrock documents no recursive schemas.
+Use a linked-list or tree schema. Expected results differ sharply: OpenAI,
+current Fireworks, and xAI (`$defs`, not `definitions` in `text.format`)
+document recursion, while Bedrock documents no recursive schemas.
 
 ### C19: external ref
 
@@ -353,14 +353,18 @@ Assert in CI:
   (deterministic key ordering) and unchanged mid-session so prompt caches stay
   intact.
 
-### C36: headless elicitation fallback and untrusted PII redaction
+### C36: headless elicitation fallback
 
-- Simulate a cancelled or timed-out MCP elicitation (headless/CI run) and verify
-  the server falls back safely instead of hanging.
-- Pass untrusted prose containing synthetic PII (e.g., phone number,
-  `user@example.com`, hyphenated account number) alongside a URL, ISO date
-  (`YYYY-MM-DD`), and price. Verify domain risk scoring runs first, PII is
-  redacted in the returned payload, and URLs, dates, and prices remain intact.
+Simulate a cancelled or timed-out MCP elicitation (headless/CI run) and verify
+the server falls back safely to a documented default instead of hanging.
+
+### C37: untrusted PII redaction
+
+Pass untrusted prose containing synthetic PII (e.g., phone number,
+`user@example.com`, hyphenated account number) alongside an inline URL, ISO date
+(`YYYY-MM-DD`), dimension/price, and product code. Verify domain risk scoring
+runs first, PII is redacted in the returned payload, and URLs, dates,
+dimensions, and prices remain intact.
 
 ## Minimum CI assertions
 
