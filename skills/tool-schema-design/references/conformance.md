@@ -32,7 +32,19 @@ Record each case with these fields:
 Do not use `accepted` to mean enforced. A server may accept a keyword and ignore
 it, or an SDK may remove it before the request reaches the server.
 
-## Core semantic cases
+**Vocabulary mapping** (aligned with `SKILL.md` §3 `Compiler contract`):
+- `Enforcement = "grammar"` → `generation_enforcement: "full" | "partial"`
+- `Enforcement = "runtime"` → enforced by source-contract validator after decode (`generation_enforcement` may be `"none"` or `"partial"`)
+- `Enforcement = "descriptive"` → `generation_enforcement: "best_effort"`
+- `Enforcement = "none"` → `generation_enforcement: "none"`
+- `Decoder` is `"identity" | "null-sentinel-to-missing" | "none"` in both contracts.
+
+Cases are grouped by purpose: **Group A** (core adapter semantics, C01–C22),
+**Group B** (request-level limits & eval curve, C23–C26), **Group C** (runtime
+safety & security, C27–C33), and **Group D** (MCP hosts, catalog budgets &
+protocol lifecycle, C34–C39).
+
+## Group A: Core semantic cases (C01–C22)
 
 ### C01: no argument
 
@@ -52,7 +64,7 @@ Expected behavior:
 - Target accepts a genuine empty argument object, omits the parameter schema, or
   reports unsupported.
 - Adapter never invents a sentinel field.
-- MCP wire target uses the empty closed object.
+- MCP wire target uses the empty closed object (`{"type":"object","additionalProperties":false}`).
 - Cohere V2 strict target reports unsupported because no required parameter
   exists.
 
@@ -256,9 +268,9 @@ Verify whether `default` is retained, ignored, removed, or rejected. Do not
 assume a provider inserts the value. Application defaulting occurs before or
 after tool invocation under an explicit contract.
 
-## Request-level cases
+## Group B: Request-level cases (C23–C26)
 
-### C23: tool-count growth
+### C23: tool-count growth (eval curve)
 
 Run the same held-out tasks with 5, 10, 20, and a larger active catalog. Measure
 wrong-tool rate, no-tool rate, latency, tokens, and invalid arguments. This is a
@@ -279,7 +291,7 @@ Send byte-identical and semantically equivalent but byte-different schemas.
 Measure cold compilation latency and cache behavior where the provider documents
 schema compilation.
 
-## Runtime safety cases
+## Group C: Runtime safety & security cases (C27–C33)
 
 ### C27: wire-valid, source-invalid
 
@@ -332,18 +344,19 @@ backtracking `pattern` regex, or deeply nested composition (`anyOf`/`oneOf`).
 Verify the validator fails closed without making network or filesystem requests
 and enforces bounded size, depth, and evaluation time.
 
-### C34: host compaction budget (Codex 5,000-byte guard)
+## Group D: MCP hosts, catalog budgets & protocol lifecycle (C34–C39)
+
+### C34: host compaction budget (Codex guard)
 
 Measure normalized `inputSchema` byte size for every advertised tool. Flag tools
-exceeding 5,000 bytes when targeting hosts that silently compact oversized
-schemas (such as `openai/codex`, which strips descriptions, drops `$defs`/`$ref`,
-and collapses depth >=3 nodes without diagnostics).
+exceeding the Codex compaction threshold recorded in `provider-matrix.md` when
+targeting hosts that silently strip descriptions, drop `$defs`/`$ref`, and
+collapse depth >=3 nodes without diagnostics.
 
-### C35: catalog-wide budget and canonical serialization
+### C35: catalog-wide budget, no audit echo & canonical serialization
 
-A per-schema 5,000-byte guard does not catch dozens of tools whose combined
-descriptions, `outputSchema`, `_meta`, and server `instructions` bloat context.
-Assert in CI:
+A per-schema guard does not catch dozens of tools whose combined descriptions,
+`outputSchema`, `_meta`, and server `instructions` bloat context. Assert in CI:
 
 - Total `tools/list` size (per protocol/mode) and `instructions` size stay below
   explicit byte/token ceilings, with PR diffs highlighting tools that grew.
@@ -353,18 +366,33 @@ Assert in CI:
   (deterministic key ordering) and unchanged mid-session so prompt caches stay
   intact.
 
-### C36: headless elicitation fallback
+### C36: MRTR `input_required` headless fallback
 
-Simulate a cancelled or timed-out MCP elicitation (headless/CI run) and verify
-the server falls back safely to a documented default instead of hanging.
+Simulate a cancelled or timed-out MCP `2026-07-28` multi-round-trip request
+(`resultType: "input_required"`, SEP-2322) in a headless/CI run and verify the
+server falls back safely to a documented default (or returns a clean `isError`)
+instead of hanging.
 
-### C37: untrusted PII redaction
+### C37: expired and cross-tenant state handles
 
-Pass untrusted prose containing synthetic PII (e.g., phone number,
-`user@example.com`, hyphenated account number) alongside an inline URL, ISO date
-(`YYYY-MM-DD`), dimension/price, and product code. Verify domain risk scoring
-runs first, PII is redacted in the returned payload, and URLs, dates,
-dimensions, and prices remain intact.
+Under stateless MCP (`2026-07-28`, SEP-2567/2575), pass (a) an expired handle
+and (b) a handle minted for a different caller/tenant. Verify (a) returns a
+recoverable `isError: true` instructing how to mint a fresh handle, and (b) is
+rejected via re-authorization on every call.
+
+### C38: discriminated union lowering
+
+Compile a tagged/discriminated union (`oneOf` + `const` discriminator, e.g.,
+from Zod `discriminatedUnion` or Pydantic `Field(discriminator=...)`) across
+targets. Verify `oneOf` → `anyOf` lowering on targets that lack `oneOf` (e.g.,
+Anthropic) or treat it non-exclusively (e.g., Gemini), with an explicit fidelity
+diagnostic and runtime enforcement.
+
+### C39: streaming partial arguments (`eager_input_streaming`)
+
+Feed partial/incomplete JSON chunks while streaming tool arguments. Verify no
+side-effecting handler executes until the complete argument object arrives and
+passes the source-contract validator.
 
 ## Minimum CI assertions
 

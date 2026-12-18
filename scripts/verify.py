@@ -75,7 +75,7 @@ def main() -> None:
         for line in frontmatter.splitlines()
         if line and not line.startswith((" ", "\t"))
     }
-    if not top_level_keys <= {"name", "description", "license", "metadata"}:
+    if not top_level_keys <= {"name", "description", "license", "metadata", "compatibility", "allowed-tools"}:
         fail("SKILL.md frontmatter has an unsupported top-level key")
 
     name_match = re.search(r"^name:\s*(\S+)\s*$", frontmatter, re.M)
@@ -106,6 +106,11 @@ def main() -> None:
         if not (skill_dir / rel).is_file():
             fail(f"broken relative link from SKILL.md: {rel}")
 
+    actual_refs = {f"references/{p.name}" for p in (skill_dir / "references").glob("*.md")}
+    orphan_refs = actual_refs - linked_refs
+    if orphan_refs:
+        fail(f"unlinked orphan reference file(s): {sorted(orphan_refs)}")
+
     for path in sorted((skill_dir / "references").glob("*.md")):
         ref_text = path.read_text(encoding="utf-8")
         if ref_text.count("```") % 2:
@@ -133,11 +138,8 @@ def main() -> None:
     if occurrences != 1:
         fail(f"tool-schema-design must appear in exactly one skills.sh grouping; found {occurrences}")
 
-    changed_markdown = [readme, *sorted(skill_dir.rglob("*.md"))]
-    all_skill_text = "\n".join(
-        path.read_text(encoding="utf-8") for path in sorted(skill_dir.rglob("*.md"))
-    )
-    for path in changed_markdown:
+    all_markdown = [readme, *sorted(skill_dir.rglob("*.md"))]
+    for path in all_markdown:
         raw = path.read_text(encoding="utf-8")
         if not raw.endswith("\n"):
             fail(f"file must end with a newline: {display_path(path, repo)}")
