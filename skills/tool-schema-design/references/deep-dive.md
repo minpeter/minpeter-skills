@@ -55,10 +55,10 @@ vary by surface:
 
 - OpenAI strict requires closed objects and all properties required (and
   Responses may silently fall back to `strict: false` when `strict` is omitted).
-- **Anthropic**: `strict` tools, optional fields, and union fields are capped **combined across strict tools and `output_config.format`** (see `provider-matrix.md`), then subject to internal grammar-size limits. Note `strict: true` cannot be paired with Programmatic Tool Calling, and newest models plus manual extended thinking reject forced `tool_choice: any/tool`.
-- **Bedrock**: validates a Draft 2020-12 subset, requires explicit `additionalProperties: false`, and enforces its own optional/union limits and cold-compile timeout (see `provider-matrix.md`).
+- **Anthropic**: `strict` tools, optional fields, and union fields are capped **combined across strict tools and `output_config.format`** (see [`provider-matrix.md`](provider-matrix.md)), then subject to internal grammar-size limits. Note `strict: true` cannot be paired with Programmatic Tool Calling, and newest models plus manual extended thinking reject forced `tool_choice: any/tool`.
+- **Bedrock**: validates a Draft 2020-12 subset, requires explicit `additionalProperties: false`, and enforces its own optional/union limits and cold-compile timeout (see [`provider-matrix.md`](provider-matrix.md)).
 - **DeepSeek strict beta**: validates its documented subset and rejects unsupported schema types.
-- **Real-world MCP hosts**: hosts such as `openai/codex` (`codex-rs`) silently strip descriptions, drop `$defs`/`$ref`, and collapse depth >=3 nodes when normalized `inputSchema` exceeds their compaction threshold (see `provider-matrix.md`).
+- **Real-world MCP hosts**: hosts such as `openai/codex` (`codex-rs`) silently strip descriptions, drop `$defs`/`$ref`, and collapse deeply nested nodes when normalized `inputSchema` exceeds their compaction threshold (see [`provider-matrix.md`](provider-matrix.md)).
 
 Consequences:
 

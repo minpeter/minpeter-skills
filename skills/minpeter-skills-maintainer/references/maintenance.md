@@ -120,11 +120,16 @@ wc -l skills/*/SKILL.md skills/*/references/*   # SKILL.md under ~500 lines
 find skills -iname 'skill.md' ! -name 'SKILL.md'   # must print nothing
 find skills -mindepth 3 -name SKILL.md             # must print nothing: flat layout only
 
-# no machine-local paths, no pinned tool versions.
-# Exclude this skill: it documents both patterns, so it self-matches.
+# no machine-local paths, no pinned tool versions in prescriptive guidance.
+# Exclude this skill (it documents both patterns) and dated evidence ledgers
+# such as tool-schema-design/references/provider-matrix.md.
 META="!**/minpeter-skills-maintainer/**"
 rg -n -i --glob "$META" '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
-rg -n --glob "$META" '@[0-9]+\.[0-9]+\.[0-9]+' skills/
+rg -n --glob "$META" --glob '!**/provider-matrix.md' '@[0-9]+\.[0-9]+\.[0-9]+' skills/
+
+# repository verifier & unit tests
+python3 -B scripts/verify.py .
+python3 -B -m unittest discover -s scripts
 ```
 
 `find ... ! -name` is used instead of `ls skills/*/skill.md` because the glob
