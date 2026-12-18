@@ -58,6 +58,8 @@ The highest-value sentence for overlapping tools is usually the explicit
 - Use declarative prose. Avoid vague words such as "process", "handle", or
   "data" when a concrete verb and object exist.
 - Include a micro-example only when it disambiguates format or intent.
+- **Write for selection, not documentation**: treat `name + description` (~100 tokens target) as the routing index the model reasons over. Keep multi-step playbooks out of tool descriptions; ship them in a lazily loaded skill or resource instead.
+- **Unhobble as models improve**: periodically prune obsolete scaffolding, rigid step-by-step numbering, and uppercase boosters (`IMPORTANT`, `MUST`, `CRITICAL`) that no longer improve evals.
 - Re-run evaluations after punctuation and wording edits; description changes
   can change selection behavior.
 
@@ -120,6 +122,19 @@ returning an unbounded dump.
   Avoid root `$id` or `$recursiveRef` so schemas survive legacy wrapping.
 - Do not expose secrets, raw database records, internal stack traces, internal
   table/endpoint names, or fields the model does not need.
+- **No audit echo**: keep audit logs, traces, and inner-call evidence in
+  `structuredContent` or telemetry rather than copying them into model-visible
+  `TextContent`; include error evidence only on failures.
+- **PII redaction after risk scoring**: when returning untrusted prose
+  (e.g., user-generated listings or messages), redact phone numbers, emails, and
+  account numbers *after* domain risk classification runs, taking care not to
+  corrupt URLs, ISO dates (`YYYY-MM-DD`), or prices.
+- **Out-of-band file handles**: exchange large or full-fidelity files via
+  short-lived signed URLs rather than inlining raw file bytes into the context
+  window.
+- **On-demand reference resources**: instead of stuffing lengthy formatting
+  specs or domain glossaries into tool descriptions, expose a dedicated MCP
+  resource and instruct callers to fetch it only when needed.
 
 ## Scaling catalogs: `defer_loading`, `input_examples`, and Code Mode
 
@@ -135,9 +150,38 @@ returning an unbounded dump.
   present.
 - **Code Mode / Programmatic Tool Calling (PTC)**: exposing typed stubs in a
   sandbox can cut round-trips and raw JSON bloat for large catalogs, fan-out,
-  and filtering. Treat it as a measured architectural choice, not a default: it
-  requires sandbox isolation, conflicts with `strict: true` on Anthropic, and
-  can underperform simple CLI/tool calls on small catalogs or certain models.
+  and filtering. Declaring `outputSchema` alongside `inputSchema` lets clients
+  generate typed stubs upfront (turning enums into TypeScript literal unions)
+  and consume `structuredContent` directly. **Permission invariant**: inner tool
+  calls inside a generated script must still pass through deny/ask rules and
+  hooks under their real tool names — efficiency comes from changing how the
+  agent talks to tools, not from trusting it more. Treat Code Mode as a measured
+  architectural choice, not a default: it requires sandbox isolation, conflicts
+  with `strict: true` on Anthropic, and can underperform simple CLI/tool calls
+  on small catalogs or certain models.
+- **MCP vs CLI vs Code Mode & catalog sizing**:
+  - **Stateful REPL vs stateless calls** is the real axis, not MCP vs CLI. CLIs
+    win when paired with a persistent-state shell/filesystem and bulk local
+    files, but are lossy (cannot enumerate operations or dangerous actions
+    without running them) and require a full sandbox. MCP provides an indexable
+    catalog, typed outputs, and consistent auth.
+  - **Team/governance threshold**: solo workflows can rely on CLI + API keys;
+    multi-user teams need per-caller permissions, revocation, and auditability
+    (MCP).
+  - **Catalog-size calibration**: a few dozen tools should usually be loaded
+    directly — search/gateway machinery pays off at hundreds or thousands of
+    tools. Tool count itself is a selection-accuracy lever: prune unused tools
+    and consider splitting or scoping around **~10 overlapping tools**.
+  - **Skills over MCP**: tools and descriptions declare *what* a server can do;
+    pair them with versioned, lazily loaded skills/playbooks for *how* to run
+    multi-step workflows end-to-end.
+- **Prompt-cache & serialization stability**: tool definitions and schemas sit
+  in the cached static prefix. Emit canonical, deterministic JSON key ordering
+  across requests and avoid adding, removing, or mutating tool schemas
+  mid-session (which invalidates the entire cached prefix). Treat deferred/lazy
+  loading as a deliberate cache-miss tradeoff unless the provider supports
+  cache-preserving retrieval (e.g., Gemini Tool Retrieval or OpenAI
+  `allowed_tools`).
 - **Real-world MCP host quirks**:
   - Keep normalized `inputSchema` under **5,000 bytes** when targeting hosts
     like OpenAI Codex (`codex-rs`), which silently strips `description`, drops
@@ -209,8 +253,26 @@ Use a small stable code set, for example:
 - `UPSTREAM_UNAVAILABLE`
 
 `retryable` means an automated retry can be safe after following the hint. It
-must not be set merely because the model could try again. Mutating tools also
-need idempotency protection.
+must not be set merely because the model could try again. For validation and
+prerequisite failures, enumerate allowed values or the exact recovery command
+(never just "format is required", which triggers blind guessing loops). Mutating
+tools also need idempotency protection.
+
+### Interaction & feedback patterns
+
+- **Elicitation (human-form UI) & headless fallback**: MCP elicitation renders
+  a tool's JSON Schema as an interactive form, so one schema serves both the LLM
+  and human UI. In headless or CI runs nobody fills the form; handle cancel and
+  timeout with a safe default instead of hanging.
+- **Agent feedback loop (`submit_feedback` + `intent`/`rationale`)**: consider
+  exposing a standalone feedback tool so agents can report unclear docs, broken
+  behavior, or proposed fixes (routed to a human-gated queue). Pairing calls
+  with an optional `intent` or `rationale` argument gives maintainers context on
+  what the agent was trying to accomplish when triage runs.
+- **Simulated batch approval**: for high-volume gated actions, consider
+  simulating the outcome so the agent can continue working and queuing real
+  mutations for batch human approval rather than auto-approving or blocking on
+  every call.
 
 ## Anti-patterns
 

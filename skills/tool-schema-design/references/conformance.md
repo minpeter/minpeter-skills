@@ -339,6 +339,29 @@ exceeding 5,000 bytes when targeting hosts that silently compact oversized
 schemas (such as `openai/codex`, which strips descriptions, drops `$defs`/`$ref`,
 and collapses depth >=3 nodes without diagnostics).
 
+### C35: catalog-wide budget and canonical serialization
+
+A per-schema 5,000-byte guard does not catch dozens of tools whose combined
+descriptions, `outputSchema`, `_meta`, and server `instructions` bloat context.
+Assert in CI:
+
+- Total `tools/list` size (per protocol/mode) and `instructions` size stay below
+  explicit byte/token ceilings, with PR diffs highlighting tools that grew.
+- Model-visible `TextContent` response payloads exclude redundant audit/evidence
+  data (no audit echo).
+- Repeated `tools/list` / `server/discover` serialization is byte-identical
+  (deterministic key ordering) and unchanged mid-session so prompt caches stay
+  intact.
+
+### C36: headless elicitation fallback and untrusted PII redaction
+
+- Simulate a cancelled or timed-out MCP elicitation (headless/CI run) and verify
+  the server falls back safely instead of hanging.
+- Pass untrusted prose containing synthetic PII (e.g., phone number,
+  `user@example.com`, hyphenated account number) alongside a URL, ISO date
+  (`YYYY-MM-DD`), and price. Verify domain risk scoring runs first, PII is
+  redacted in the returned payload, and URLs, dates, and prices remain intact.
+
 ## Minimum CI assertions
 
 - Every target profile has a unique ID and verification date (plus gateway/SDK
@@ -354,3 +377,5 @@ and collapses depth >=3 nodes without diagnostics).
   boolean schemas, and no external `$ref` URIs.
 - No-argument tools never gain dummy fields.
 - Typed `parameters` and `parametersJsonSchema` fixtures are never mixed.
+- Total `tools/list` + `instructions` payload stays under the configured per-mode
+  byte/token ceiling, and serialization is byte-identical across calls.
