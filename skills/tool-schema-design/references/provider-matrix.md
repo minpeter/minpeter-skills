@@ -125,6 +125,7 @@ row-level label; the ledger does not turn an example into a support guarantee.
 - For new Gemini projects, target `gemini.interactions.function.parameters` (GA June 2026) to avoid the `parameters` vs `parametersJsonSchema` split.
 - On `generateContent`, prefer raw JSON Schema in `parametersJsonSchema`; never send both fields together. In JS `@google/genai`, note the typed `parameters` converter skips `additionalProperties`.
 - Keep recursive `$defs` refs optional/nullable and flatten nesting to avoid `400 INVALID_ARGUMENT` state-machine limits.
+- For large catalogs, **Gemini API Tool Retrieval** (2026-11-19) loads parameter schemas on demand while keeping the prefix cache intact; prefer it over mutating the full tool list mid-session.
 
 ### DeepSeek, Cohere, Bedrock, xAI, Fireworks
 - **DeepSeek**: `/beta` base URL, all tools `strict: true`, drop unsupported length/item-count keywords with diagnostics, do not guess optional nullability.

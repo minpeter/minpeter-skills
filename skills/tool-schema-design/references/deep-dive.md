@@ -184,6 +184,24 @@ A production evaluation suite includes:
 - idempotency behavior
 - latency and grammar-compilation cold start
 - token cost and active catalog size
+- **price-weighted cost per completed task** (not per request): weight output,
+  uncached input, and cached input tokens separately. Because every turn resends
+  the prefix, shrinking tool descriptions while adding extra turns can be a net
+  cost increase.
+- **with-vs-without MCP counterfactuals**: run the same held-out tasks with and
+  without the tool or extension, comparing both outcome quality and cost. Re-run
+  when models change; a tool that helped earlier may now add cost without value.
+- **trajectory review of passing runs**: agent feedback tools suffer from
+  self-report bias — agents only report issues they notice. Inspect full
+  trajectories of *passing* runs to catch silent thrash (guessing URLs after
+  404s, probing missing enum lists through errors, redundant polling).
+- **2x2 diagnostic** (score outcomes, not call count): if results improve when
+  the tool is called but it is rarely called, fix **discoverability**; if it is
+  called frequently with no improvement, fix or remove the **tool**.
+- **outcome-oriented scoring [paper]**: avoid blindly penalizing failed tool
+  calls during optimization (e.g., ToRL math experiments found outcome-only
+  reward matched or beat penalties on non-executable calls, while concise error
+  feedback still aided recovery).
 - variance across repeated runs
 
 A high average pass rate can hide a costly tail. Track consistency and failure
