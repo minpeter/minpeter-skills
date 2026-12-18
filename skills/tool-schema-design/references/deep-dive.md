@@ -55,18 +55,10 @@ vary by surface:
 
 - OpenAI strict requires closed objects and all properties required (and
   Responses may silently fall back to `strict: false` when `strict` is omitted).
-- Anthropic limits strict tools (20), optional fields (24), and union-typed
-  fields (16) **combined across strict tools and `output_config.format`**, then
-  applies internal grammar-size limits and a 180s compile timeout. Note
-  `strict: true` cannot be paired with Programmatic Tool Calling.
-- Bedrock validates a Draft 2020-12 subset, requires explicit
-  `additionalProperties: false` (400 otherwise), caps optional (12) and union
-  (16) fields, compiles in ~90s, and caches successful grammars for 24 hours.
-- DeepSeek strict beta validates its documented subset and rejects unsupported
-  schema types; `128` is the function-name length limit, not a tool-count cap.
-- Real-world MCP hosts also enforce hidden size budgets: `openai/codex`
-  (`codex-rs`) silently strips descriptions, drops `$defs`/`$ref`, and collapses
-  depth >=3 nodes when a normalized tool schema exceeds 5,000 bytes.
+- **Anthropic**: `strict` tools, optional fields, and union fields are capped **combined across strict tools and `output_config.format`** (see `provider-matrix.md`), then subject to internal grammar-size limits. Note `strict: true` cannot be paired with Programmatic Tool Calling, and newest models plus manual extended thinking reject forced `tool_choice: any/tool`.
+- **Bedrock**: validates a Draft 2020-12 subset, requires explicit `additionalProperties: false`, and enforces its own optional/union limits and cold-compile timeout (see `provider-matrix.md`).
+- **DeepSeek strict beta**: validates its documented subset and rejects unsupported schema types.
+- **Real-world MCP hosts**: hosts such as `openai/codex` (`codex-rs`) silently strip descriptions, drop `$defs`/`$ref`, and collapse depth >=3 nodes when normalized `inputSchema` exceeds their compaction threshold (see `provider-matrix.md`).
 
 Consequences:
 
@@ -78,10 +70,11 @@ Consequences:
 
 ## 4. SDKs can be schema compilers [documented]
 
-An SDK helper is not neutral serialization. Anthropic documents SDK transforms
-that remove unsupported constraints, move constraint information into
-field descriptions, close objects, filter formats, and validate the original
-source type after generation.
+An SDK helper is not neutral serialization. For example, Anthropic splits its
+SDK helpers: tool helpers (`betaZodTool`, `@beta_tool`) send `input_schema` raw
+and only validate arguments at execution time, whereas structured-output helpers
+(`zodOutputFormat`, `messages.parse`) remove unsupported constraints, move them
+into descriptions, close objects, and filter formats.
 
 Therefore the target profile includes:
 
@@ -156,19 +149,11 @@ Do not copy headline percentages into the house rules without that scope. Prefer
 qualitative takeaways in the skill and keep exact results in a dated research
 note.
 
-## 9. Tool calls are RPCs [practice]
+## 9. Security and tool calls as RPCs [practice]
 
-Treat every call as an untrusted remote procedure call:
-
-- validate input before execution
-- authenticate and authorize independently of schema validity
-- make mutations idempotent or attach idempotency keys
-- distinguish timeout from confirmed failure
-- rate-limit by caller and operation
-- redact secrets from prompts, schemas, logs, and errors
-- sanitize outputs before returning them to the model
-- log target profile, wire schema hash, model, diagnostics, tool choice, and
-  validation result for incident analysis
+Security controls (RPC validation, TOFU definition hashing, annotation lies,
+external `$ref` SSRF/DoS, streaming arguments, and MCP Apps isolation) are
+maintained in [`security.md`](security.md).
 
 ## 10. Evaluation should measure consistency [practice]
 
@@ -198,10 +183,6 @@ A production evaluation suite includes:
 - **2x2 diagnostic** (score outcomes, not call count): if results improve when
   the tool is called but it is rarely called, fix **discoverability**; if it is
   called frequently with no improvement, fix or remove the **tool**.
-- **outcome-oriented scoring [paper]**: avoid blindly penalizing failed tool
-  calls during optimization (e.g., ToRL math experiments found outcome-only
-  reward matched or beat penalties on non-executable calls, while concise error
-  feedback still aided recovery).
 - variance across repeated runs
 
 A high average pass rate can hide a costly tail. Track consistency and failure
