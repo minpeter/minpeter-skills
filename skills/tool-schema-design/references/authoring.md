@@ -105,7 +105,7 @@ Core rules:
 - **Discriminated unions**: Zod `discriminatedUnion` and Pydantic
   `Field(discriminator=...)` emit `oneOf` + `const` tags. Lower per target
   (Anthropic omits `oneOf`; Gemini treats `oneOf` as `anyOf`) and record a
-  fidelity grade (`C38`).
+  fidelity grade (`C38` in [`conformance.md`](conformance.md)).
 - **i18n and enums**: prefer stable ASCII enum codes with localized labels in
   the description (e.g., `"open"` rather than localized display strings), apply
   NFC/NFKC normalization where user text is matched, and watch provider
@@ -146,10 +146,12 @@ Pin the generator version, serialization options, and SDK version together:
   validator library.
 - **Zod v4 (`z.toJSONSchema()`)**: defaults to **`io: "output"`**, which marks
   `.default("x")` fields as `required`. Explicitly select `io: "input"` for
-  tool inputs (and test `.default()` behavior). Avoid `.pipe()` /
-  `.transform()` / codecs in strict schemas (`io: "input"` silently drops
-  downstream constraints). `z.record(z.string(), T)` and `z.looseObject()` emit
-  open-object shapes rejected by strict targets.
+  tool inputs (and test `.default()` behavior). Note that plain `z.object()`
+  omits `additionalProperties: false` under `io: "input"` — use
+  `z.strictObject()` or close objects recursively in your adapter. Avoid
+  `.pipe()` / `.transform()` / codecs in strict schemas (`io: "input"` silently
+  drops downstream constraints). `z.record(z.string(), T)` and `z.looseObject()`
+  emit open-object shapes rejected by strict targets.
 - **Pydantic v2 (`model_json_schema()`)**: use `mode="validation"` for tool
   inputs. `additionalProperties: false` is **omitted by default** — set
   `ConfigDict(extra="forbid")` on **every** model including nested models (a
@@ -199,7 +201,8 @@ Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
 ## Testing toolchain
 
 - **Golden wire-schema snapshots**: compile every tool against every target
-  profile and diff byte-identical snapshots in CI (`C31`).
+  profile and diff byte-identical snapshots in CI (`C31` in
+  [`conformance.md`](conformance.md)).
 - **Protocol & runtime inspection**: run **MCP Inspector** for schema/metadata
   linting, **FastMCP** (or in-memory JSON-RPC harnesses) for handler integration
   tests, and mock providers (e.g., Vercel AI SDK mock language models) for

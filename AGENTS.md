@@ -6,7 +6,9 @@ This repo is a collection of Agent Skills in the open `SKILL.md` format.
   filename must be uppercase.
 - Frontmatter requires `name` (lowercase-hyphen) and `description` (write the
   activation triggers into the description). Optional: `license`, `metadata`
-  (`author`, `version`).
+  (`author`, `version`, `verified_at`).
+- Run `python3 -B scripts/verify.py .` and `python3 -B -m unittest discover -s scripts`
+  before committing changes (especially to `tool-schema-design` or repo metadata).
 - Keep each `SKILL.md` under ~500 lines. Push templates, checklists, and
   deep-dives into that skill's `references/` directory and link to them
   (progressive disclosure).

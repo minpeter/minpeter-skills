@@ -21,10 +21,12 @@ metadata:
 
 # Maintaining minpeter-skills
 
-This repo is a **skill collection**, not an app. There is no build, no test
-runner, and no package.json. The "product" is a set of Markdown files that other
-agents load, so correctness means: valid frontmatter, discoverable descriptions,
-and three files that agree with each other.
+This repo is a **skill collection**, not an app. There is no build or
+package.json, though `scripts/verify.py` (with `scripts/test_verify.py`) checks
+frontmatter, links, secret hygiene, and `tool-schema-design` invariants. The
+"product" is a set of Markdown files that other agents load, so correctness
+means: valid frontmatter, discoverable descriptions, and three files that agree
+with each other.
 
 **This repo is public.** Everything committed here is world-readable forever, and
 git history keeps it even after a later deletion. Treat every skill as a published
@@ -274,8 +276,11 @@ when a reinstall looks like it did nothing:
   then the reasoning. Mark hard rules as hard rules and list what to flag in
   review. Avoid hedging — a skill that says "consider maybe" gives the reading
   agent nothing to act on.
-- **No stale versions.** Never bake `pkg@1.2.3` into a skill; instruct the agent
-  to resolve `@latest` at execution time. Same for GitHub Action majors.
+- **No stale versions.** Never bake `pkg@1.2.3` into prescriptive commands or
+  generic prose; instruct the agent to resolve `@latest` at execution time.
+  Same for GitHub Action majors. *Exception*: dated evidence ledgers inside a
+  `references/provider-matrix.md` file may record the exact SDK/engine versions
+  and commits inspected on `verified_at`.
 - **AGENTS.md is the summary, not the manual.** If a rule needs more than two
   lines, it belongs in this skill; keep `AGENTS.md` a pointer-length digest and
   update it when an invariant changes.

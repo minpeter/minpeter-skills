@@ -226,6 +226,43 @@ class VerifyScriptTests(unittest.TestCase):
         self.assertEqual(first_kwargs["timeout"], 30)
         self.assertFalse(first_kwargs["check"])
 
+    def test_rejects_orphan_reference_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            (repository / "skills").mkdir()
+            self.copy_repository(repository)
+            orphan = repository / "skills" / "tool-schema-design" / "references" / "orphan.md"
+            orphan.write_text("# Orphan\n", encoding="utf-8")
+            code, _, stderr = self.run_verifier(repository)
+        self.assertEqual(code, 1)
+        self.assertIn("unlinked orphan reference", stderr)
+
+    def test_rejects_broken_relative_link_in_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            (repository / "skills").mkdir()
+            self.copy_repository(repository)
+            ref = repository / "skills" / "tool-schema-design" / "references" / "security.md"
+            ref.write_text(f"{ref.read_text(encoding='utf-8')}\nSee [missing](missing.md).\n", encoding="utf-8")
+            code, _, stderr = self.run_verifier(repository)
+        self.assertEqual(code, 1)
+        self.assertIn("broken relative link", stderr)
+
+    def test_scans_npm_token_in_public_content(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            (repository / "skills").mkdir()
+            self.copy_repository(repository)
+            other = repository / "skills" / "other-skill"
+            other.mkdir()
+            (other / "SKILL.md").write_text(
+                "---\nname: other-skill\ndescription: >-\n  token npm_" + "A" * 24 + "\n---\n",
+                encoding="utf-8",
+            )
+            code, _, stderr = self.run_verifier(repository)
+        self.assertEqual(code, 1)
+        self.assertIn("npm token", stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

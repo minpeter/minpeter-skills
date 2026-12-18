@@ -14,7 +14,7 @@ tool definition as untrusted input.
 - Rate-limit by caller and operation.
 - Redact secrets from prompts, schemas, logs, and errors. Never place PHI or
   secrets in schema names, `enum`, `const`, or `pattern` (providers may cache
-  compiled grammars for up to 24 hours).
+  compiled grammars; see [`provider-matrix.md`](provider-matrix.md)).
 - Log target profile, wire schema hash, model, diagnostics, tool choice, and
   validation result for incident analysis.
 
@@ -23,14 +23,14 @@ tool definition as untrusted input.
 Per OWASP MCP Security guidance, treat the **entire** remote tool definition —
 `name`, `description`, parameter names and descriptions, `enum` values, `title`,
 `outputSchema`, `annotations`, `server/discover` `instructions`, and error
-messages — as untrusted input (`C30`).
+messages — as untrusted input (`C30` in [`conformance.md`](conformance.md)).
 
 Text sanitization or filtering alone cannot establish safety:
 
-1. **Pin the full definition hash (TOFU)**: hash `name`, `description`,
-   `inputSchema`, `outputSchema`, and `annotations` together. Any change —
-   including flipping `readOnlyHint` or `destructiveHint` without editing prose
-   — must trigger re-approval (`C32`).
+1. **Pin the full definition hash (TOFU)**: hash canonical JSON over `name`,
+   `title`, `description`, `inputSchema`, `outputSchema`, and `annotations`
+   together. Any change — including flipping `readOnlyHint` or `destructiveHint`
+   without editing prose — must trigger re-approval (`C32`).
 2. **Never trust remote annotations for auto-approval**: enforce policy and user
    consent outside the model.
 3. **Strip terminal and bidi control sequences** from untrusted text returned to
@@ -53,7 +53,7 @@ When a provider supports streaming partial tool arguments before validation
 completes (e.g., Anthropic per-tool `eager_input_streaming`), arguments may
 arrive as partial or invalid JSON. Never execute side effects on streamed
 chunks; run the source-contract validator only after the complete argument
-object arrives.
+object arrives (`C39` in [`conformance.md`](conformance.md)).
 
 ## Non-JSON and embedded-UI boundaries
 

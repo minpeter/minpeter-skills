@@ -22,7 +22,8 @@ and pass it back as an ordinary argument:
 3. **State lifetime in the description**: tell the model how long the handle
    stays valid when creating it.
 4. **Return recoverable expiry errors**: an expired handle returns
-   `isError: true` explaining how to mint a fresh one.
+   `isError: true` explaining how to mint a fresh one (`C37` in
+   [`conformance.md`](conformance.md)).
 
 For dual-era servers supporting both `2026-07-28` and `2025-11-25`, clamp
 `initialize` negotiation to `<= 2025-11-25` (or reject when the 2026 header is
@@ -66,8 +67,8 @@ Tool definitions and schemas sit in the cached static prefix of every turn.
 - **Dynamic loading (`defer_loading` / `tool_search`)**: keep 3–5 hot tools
   non-deferred; use clear `service_verb_noun` names and concise descriptions so
   regex/BM25 retrieval finds deferred tools.
-  - On OpenAI, group deferred tools in namespaces (<10 functions) so individual
-    schemas stay hidden.
+  - On OpenAI, group deferred tools in small namespaces (see
+    [`provider-matrix.md`](provider-matrix.md)) so individual schemas stay hidden.
   - On Anthropic, deferred definitions must still be sent on every request
     (expanded server-side via `tool_reference` blocks); keep the search tool
     non-deferred and never put `cache_control` on a deferred tool (returns 400).
@@ -114,14 +115,14 @@ Tool definitions and schemas sit in the cached static prefix of every turn.
   `resultType: "input_required"` with `inputRequests` and optional
   `requestState` (replacing legacy elicitation); the client retries with a
   **new** JSON-RPC `id`. Always handle headless/CI cancellation or timeout with
-  a safe fallback (`C36`).
+  a safe fallback (`C36` in [`conformance.md`](conformance.md)).
 
 ## Real-world MCP host quirks
 
 - Keep normalized `inputSchema` below the Codex compaction threshold recorded in
   [`provider-matrix.md`](provider-matrix.md) (`C34`), above which hosts such as
   `openai/codex` silently strip descriptions, drop `$defs`/`$ref`, and collapse
-  depth >=3 nodes without diagnostics.
+  deeply nested nodes without diagnostics.
 - Keep `oneOf`/`anyOf` branches free of type constraints when possible: hoist
   `properties` to the root and use branches only for presence exclusivity
   (`required`).

@@ -29,9 +29,9 @@ object that every provider accepts.
 |---|---|
 | Designing new tools (names, descriptions, params, outputs, errors, state handles) | Fast path (§1) → [`references/authoring.md`](references/authoring.md) |
 | Targeting a specific provider, model limit, or strict mode | [`references/provider-matrix.md`](references/provider-matrix.md) (exact numbers live only there) |
-| Building or reviewing a schema adapter or compiler | §2–§4 below → [`references/conformance.md`](references/conformance.md) (Group A–B) |
-| Shipping MCP servers or large catalogs (budgets, caching, `defer_loading`, Code Mode, Tasks) | [`references/mcp-hosts.md`](references/mcp-hosts.md) → `conformance.md` (Group D) |
-| Hardening against untrusted definitions or writing evals | [`references/security.md`](references/security.md) / [`references/deep-dive.md`](references/deep-dive.md) |
+| Building or reviewing a schema adapter or compiler | §2–§4 below → [`references/conformance.md`](references/conformance.md) (Group A–B + C31, C38) |
+| Shipping MCP servers or large catalogs (budgets, caching, `defer_loading`, Code Mode, Tasks) | [`references/mcp-hosts.md`](references/mcp-hosts.md) → [`references/conformance.md`](references/conformance.md) (Group D) |
+| Hardening against untrusted definitions or writing evals | [`references/security.md`](references/security.md) → [`references/conformance.md`](references/conformance.md) (Group C + C39) / [`references/deep-dive.md`](references/deep-dive.md) |
 
 ## §1 Fast path (8 rules for tool authors)
 
@@ -146,7 +146,8 @@ type CompileResult = {
 - `unsupported`: do not send the request.
 - In conformance records ([`references/conformance.md`](references/conformance.md)),
   `generation_enforcement` maps directly from diagnostic `Enforcement`
-  (`grammar` → `full`/`partial`, `descriptive` → `best_effort`, `none` → `none`).
+  (`grammar` → `full`/`partial`, `runtime` → source-contract validator after
+  decode, `descriptive` → `best_effort`, `none` → `none`).
 
 ## §4 Adapter decisions by target (one-line summary)
 
@@ -204,10 +205,10 @@ OpenAI-compatible envelope.
 ## §6 Review checklist & workflow
 
 1. Define the semantic source contract and record missing-vs-null semantics.
-2. Select a versioned target profile from `provider-matrix.md` and compile.
+2. Select a versioned target profile from [`references/provider-matrix.md`](references/provider-matrix.md) and compile.
 3. Confirm no unapproved `distinction_lost: true` or silent keyword drops.
 4. Check names, 5-part routing descriptions, no-arg shape, and host budgets.
-5. Run conformance cases in `conformance.md` (and verify byte-stable serialization).
+5. Run conformance cases in [`references/conformance.md`](references/conformance.md) (and verify byte-stable serialization).
 6. Decode reversible transport encodings and validate against the source
    contract before authorizing and executing.
 7. Re-run evals (price-weighted cost per task, counterfactuals, passing-run

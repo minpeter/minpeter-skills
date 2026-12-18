@@ -97,6 +97,8 @@ def main() -> None:
         "references/authoring.md",
         "references/deep-dive.md",
         "references/conformance.md",
+        "references/mcp-hosts.md",
+        "references/security.md",
     }
     linked_refs = set(re.findall(r"\]\((references/[^)#]+\.md)\)", text))
     missing_links = required_refs - linked_refs
@@ -194,7 +196,7 @@ def main() -> None:
     if not re.search(r"^### C01: no argument\n", conformance_text, re.M):
         fail("conformance.md must define C01 no-argument behavior")
     c05_match = re.search(
-        r"^### C05: optional nullable\n(?P<section>.*?)(?=^## |\Z)",
+        r"^### C05: optional nullable\n(?P<section>.*?)(?=^##+ |\Z)",
         conformance_text,
         re.M | re.S,
     )
@@ -223,6 +225,7 @@ def main() -> None:
         "GitHub token": r"gh[pousr]_[A-Za-z0-9]{16,}",
         "OpenAI-style secret": r"sk-[A-Za-z0-9]{20,}",
         "AWS access key": r"AKIA[0-9A-Z]{16}",
+        "npm token": r"npm_[A-Za-z0-9]{20,}",
         "private key": r"-----BEGIN [A-Z ]*PRIVATE KEY",
         "Bearer token": r"Bearer [A-Za-z0-9._-]{20,}",
         "machine path": r"(?i)(?:/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9])",

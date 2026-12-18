@@ -32,7 +32,7 @@ Record each case with these fields:
 Do not use `accepted` to mean enforced. A server may accept a keyword and ignore
 it, or an SDK may remove it before the request reaches the server.
 
-**Vocabulary mapping** (aligned with `SKILL.md` §3 `Compiler contract`):
+**Vocabulary mapping** (aligned with [`SKILL.md`](../SKILL.md) `Compiler contract`):
 - `Enforcement = "grammar"` → `generation_enforcement: "full" | "partial"`
 - `Enforcement = "runtime"` → enforced by source-contract validator after decode (`generation_enforcement` may be `"none"` or `"partial"`)
 - `Enforcement = "descriptive"` → `generation_enforcement: "best_effort"`
@@ -278,12 +278,14 @@ quality curve, not merely a hard-limit test.
 
 ### C24: aggregate optional and union limits
 
-Construct an Anthropic strict request near 24 optional fields and 16 union-typed
-fields. Verify the current API behavior and compilation diagnostics.
+Construct an Anthropic strict request near the aggregate optional-field and
+union-typed-field limits recorded in [`provider-matrix.md`](provider-matrix.md).
+Verify the current API behavior and compilation diagnostics.
 
 ### C25: aggregate field limit
 
-Construct Cohere V2 strict requests below and above 200 fields across all tools.
+Construct Cohere V2 strict requests below and above the aggregate field limit
+recorded in [`provider-matrix.md`](provider-matrix.md) across all tools.
 
 ### C26: schema cache identity
 
@@ -349,9 +351,10 @@ and enforces bounded size, depth, and evaluation time.
 ### C34: host compaction budget (Codex guard)
 
 Measure normalized `inputSchema` byte size for every advertised tool. Flag tools
-exceeding the Codex compaction threshold recorded in `provider-matrix.md` when
-targeting hosts that silently strip descriptions, drop `$defs`/`$ref`, and
-collapse depth >=3 nodes without diagnostics.
+exceeding the Codex compaction threshold recorded in
+[`provider-matrix.md`](provider-matrix.md) when targeting hosts that silently
+strip descriptions, drop `$defs`/`$ref`, and collapse deeply nested nodes
+without diagnostics.
 
 ### C35: catalog-wide budget, no audit echo & canonical serialization
 
