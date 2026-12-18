@@ -53,13 +53,20 @@ Strict generation usually compiles a schema into a grammar. Providers document
 first-use latency, grammar caching, and complexity limits. The exact constraints
 vary by surface:
 
-- OpenAI strict requires closed objects and all properties required.
-- Anthropic limits strict tools, optional fields, and union-typed fields across
-  the entire request, then applies additional internal grammar limits.
-- Bedrock validates a Draft 2020-12 subset, returns 400 for unsupported features,
-  and caches successful grammar compilations.
+- OpenAI strict requires closed objects and all properties required (and
+  Responses may silently fall back to `strict: false` when `strict` is omitted).
+- Anthropic limits strict tools (20), optional fields (24), and union-typed
+  fields (16) **combined across strict tools and `output_config.format`**, then
+  applies internal grammar-size limits and a 180s compile timeout. Note
+  `strict: true` cannot be paired with Programmatic Tool Calling.
+- Bedrock validates a Draft 2020-12 subset, requires explicit
+  `additionalProperties: false` (400 otherwise), caps optional (12) and union
+  (16) fields, compiles in ~90s, and caches successful grammars for 24 hours.
 - DeepSeek strict beta validates its documented subset and rejects unsupported
-  schema types.
+  schema types; `128` is the function-name length limit, not a tool-count cap.
+- Real-world MCP hosts also enforce hidden size budgets: `openai/codex`
+  (`codex-rs`) silently strips descriptions, drops `$defs`/`$ref`, and collapses
+  depth >=3 nodes when a normalized tool schema exceeds 5,000 bytes.
 
 Consequences:
 
@@ -133,9 +140,10 @@ Classify a failure before changing the schema:
 
 ## 8. Research claims need scoped citations [paper]
 
-Benchmarks such as JSONSchemaBench, BFCL, IFEval-FC, schema-compilation papers,
-and tool-naming studies can reveal useful failure modes. Their numbers are not
-portable unless the artifact records:
+Benchmarks such as JSONSchemaBench, BFCL v4 (including 2026 audits),
+IFEval-FC, MCP-Atlas, MCPEvol-Bench, ToolRobustBench, ToolMaze, MCP-Injector,
+and MCPTox can reveal useful failure modes. Their numbers are not portable
+unless the artifact records:
 
 - paper version and table or figure
 - model and decoding backend

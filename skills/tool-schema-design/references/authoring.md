@@ -112,17 +112,77 @@ returning an unbounded dump.
   and useful.
 - For MCP, use `outputSchema` and `structuredContent` when clients benefit from
   typed output; provide the required text representation for compatibility.
-- Do not expose secrets, raw database records, internal stack traces, or fields
-  the model does not need.
+  Watch payload size: verbose `outputSchema` can dominate `tools/list` (over 60%
+  in some real servers), and duplicating `structuredContent` as serialized JSON
+  inside `TextContent` doubles result size — keep both compact.
+- In MCP `2026-07-28` (SEP-2106), `outputSchema` may use any root (array or
+  scalar), while `2025`-era SDKs wrap non-object roots in `{ "result": ... }`.
+  Avoid root `$id` or `$recursiveRef` so schemas survive legacy wrapping.
+- Do not expose secrets, raw database records, internal stack traces, internal
+  table/endpoint names, or fields the model does not need.
+
+## Scaling catalogs: `defer_loading`, `input_examples`, and Code Mode
+
+- **Dynamic loading (`defer_loading` / `tool_search`)**: keep 3–5 hot tools
+  non-deferred; use clear `service_verb_noun` names and concise descriptions so
+  regex/BM25 retrieval finds deferred tools. On OpenAI, group deferred tools in
+  namespaces (<10 functions) so individual schemas stay hidden; on Anthropic,
+  do not put `cache_control` on deferred tools and keep the search tool itself
+  non-deferred.
+- **`input_examples`**: 1–3 schema-valid examples showing optional-field omission
+  and formatting help complex tools (~100–200 input tokens each on Anthropic).
+  Validate examples locally because some APIs skip validation when `pattern` is
+  present.
+- **Code Mode / Programmatic Tool Calling (PTC)**: exposing typed stubs in a
+  sandbox can cut round-trips and raw JSON bloat for large catalogs, fan-out,
+  and filtering. Treat it as a measured architectural choice, not a default: it
+  requires sandbox isolation, conflicts with `strict: true` on Anthropic, and
+  can underperform simple CLI/tool calls on small catalogs or certain models.
+- **Real-world MCP host quirks**:
+  - Keep normalized `inputSchema` under **5,000 bytes** when targeting hosts
+    like OpenAI Codex (`codex-rs`), which silently strips `description`, drops
+    `$defs`/`$ref`, and collapses depth >=3 nodes above that threshold.
+  - Keep `oneOf`/`anyOf` branches free of type constraints when possible: hoist
+    `properties` to the root and use branches only for presence exclusivity
+    (`required`).
+  - Avoid remote `$ref`, `#/components/schemas/...`, and bare boolean schemas
+    (`true`/`false`).
+  - Only annotate `x-mcp-header` (MCP `2026-07-28`, SEP-2243) on primitive
+    `string`/`integer`/`boolean` fields (never `number`, never secrets/PII); an
+    invalid annotation causes conforming clients to exclude the entire tool.
+
+## Schema generators (Zod v4 and Pydantic v2)
+
+Pin the generator version, serialization options, and SDK version together:
+
+- **Zod v4 (`z.toJSONSchema()`)**: defaults to **`io: "output"`**, which marks
+  `.default("x")` fields as `required`. Explicitly select `io: "input"` for
+  tool inputs (and test `.default()` behavior). Avoid `.pipe()` /
+  `.transform()` / codecs in strict schemas (`io: "input"` silently drops
+  downstream constraints; `openai-node` strict helpers can reject output-side
+  pipes). `z.record(z.string(), T)` emits `propertyNames` + schema-valued
+  `additionalProperties` and `z.looseObject()` emits `additionalProperties: {}`,
+  both rejected by strict targets.
+- **Pydantic v2 (`model_json_schema()`)**: use `mode="validation"` for tool
+  inputs. `additionalProperties: false` is **omitted by default** — set
+  `ConfigDict(extra="forbid")` on **every** model including nested models (a
+  parent config does not close nested models). `Optional[T]` emits
+  `anyOf: [T, { "type": "null" }]`. Note `openai-python`'s
+  `to_strict_json_schema` does not add nullability to non-nullable fields with
+  defaults (`T = 1` becomes required non-nullable).
 
 ## Errors are part of the contract
 
-Separate two classes:
+Separate three classes:
 
 1. **Protocol or schema errors**: malformed request envelope, unknown tool, or
-   invalid wire schema. These are integration defects.
-2. **Execution errors**: invalid business value, missing authorization, upstream
-   failure, rate limit, or timeout. These can often guide model recovery.
+   invalid wire schema (`-32602` in MCP). These are integration defects.
+2. **Mid-call input or approval requests**: in MCP `2026-07-28` (SEP-2322), return
+   `resultType: "input_required"` with `inputRequests` and optional
+   `requestState`; the client retries with a **new** JSON-RPC `id`.
+3. **Execution errors**: invalid business value, missing authorization, upstream
+   failure, rate limit, or timeout (`isError: true` in MCP, exempt from
+   `outputSchema` validation). These can often guide model recovery.
 
 A model-visible execution error should be structured and actionable:
 

@@ -149,7 +149,7 @@ A target ID must identify the actual contract, not merely the company:
   "strict": false,
   "sdk": "<name or raw-http>",
   "sdk_version": "<pinned version>",
-  "verified_at": "2026-08-05"
+  "verified_at": "2026-12-18"
 }
 ```
 
@@ -181,50 +181,83 @@ The full evidence table is in
 house decisions:
 
 - **OpenAI strict function tools**: close every object, require every property,
-  and use a nullable wire union only for an optional non-nullable source field.
-  Decode null back to missing. Reject optional nullable fields unless the
-  application explicitly accepts state collapse. Set `strict: true`.
+  and use a nullable wire union only for an optional non-nullable source field
+  (include `null` in `enum` arrays too; note `["string", "null"]` still allows
+  `""`). Decode null back to missing. Reject optional nullable fields unless the
+  application explicitly accepts state collapse. Set explicit `strict: true` and
+  verify the returned tool did not silently fall back to `strict: false` on
+  Responses. For GPT-6+ models, use the Responses API for tool calling and parse
+  structured output only from final-answer `phase` messages.
 - **Anthropic strict, raw API**: set `strict: true`, preserve honest optional
-  fields and unions within Anthropic's request-wide complexity limits, and emit
+  fields and unions within Anthropic's request-wide limits (20 strict tools, 24
+  optional parameters, 16 union-typed parameters combined across strict tools
+  and `output_config.format`, 180s compile timeout), and emit
   `additionalProperties: false` for source-closed objects. Do not silently
-  close an intentional open map; reject it or mark it lossy when the selected
-  target cannot preserve that object policy.
-- **Anthropic SDK-assisted strict**: SDKs may strip unsupported constraints,
-  copy them into descriptions, close objects, filter formats, and validate the
-  original type after generation. Record this as lossy wire enforcement plus
-  runtime enforcement, and pin the SDK version.
+  close an intentional open map; reject it or mark it lossy. Note that
+  `strict: true` cannot be combined with code-execution callers in
+  `allowed_callers`, and newest Claude models (Opus/Sonnet 5.5, Fable/Mythos
+  5.1/5.2) return 400 on forced `tool_choice: any/tool`.
+- **Anthropic SDK surfaces (split tool vs. structured output)**: current TS
+  (`betaZodTool`) and Python (`@beta_tool`) tool helpers send `input_schema`
+  **raw** without running `transformJSONSchema` / `transform_schema`; they only
+  validate arguments at execution time. Auto-transforming helpers apply to
+  structured outputs (`zodOutputFormat`, `messages.parse`), and
+  `jsonSchemaOutputFormat` does not runtime-validate stripped constraints. Pin
+  the SDK version and run `transform_schema` explicitly if you need lowered
+  strict tool schemas.
 - **Gemini or Vertex typed `parameters`**: compile to the typed OpenAPI-style
-  `Schema` dialect. Use `nullable: true` there, not in JSON Schema. If the typed
-  surface cannot express closed-object intent or another source feature, emit a
-  runtime-enforced diagnostic.
-- **Gemini or Vertex `parametersJsonSchema`**: keep the source in JSON Schema
-  syntax. Never rewrite a JSON Schema null union to typed-Schema `nullable`.
-  Emit null unions, refs, and `additionalProperties` only where the exact target
-  documents or passes those cases; otherwise report unsupported or runtime-only
-  enforcement rather than switching dialects.
-- **DeepSeek strict beta**: use the beta surface, set every function strict,
-  close every object, require every property, filter formats to the documented
+  `Schema` dialect. Use `nullable: true` there, not in JSON Schema. Gemini API
+  typed `Schema` omits `additionalProperties`/`defs`/`ref`, whereas Vertex typed
+  `Schema` documents `additionalProperties`, `ref`, and `defs` (without `$`;
+  max recursion depth 2). If the typed surface cannot express a source feature,
+  emit a runtime-enforced diagnostic.
+- **Gemini or Vertex `parametersJsonSchema` and Interactions API**:
+  `parametersJsonSchema` is GA in `v1` on both Gemini API and Vertex (mutually
+  exclusive with `parameters`); keep source JSON Schema syntax and never rewrite
+  null unions to `nullable`. For new Gemini projects, prefer the **Interactions
+  API** (GA June 2026), which accepts JSON Schema directly in `parameters` and
+  `response_format.schema`. In Python `google-genai` 2.18.0+, callables emit
+  `parameters_json_schema` by default.
+- **DeepSeek strict beta**: use the beta base URL and set every function strict.
+  Close every object, require every property, filter formats to the documented
   allowlist, and remove unsupported length and array-size constraints only with
   diagnostics. The current docs do not establish a portable null encoding, so
-  do not guess how to represent optional fields.
-- **Cohere Chat API V2 `strict_tools`**: each strict tool needs at least one
-  required top-level parameter and the request has a 200-field aggregate limit.
-  A no-argument or all-optional tool is unsupported in strict mode; disable
-  strict for that request or withhold the tool. Never add a sentinel parameter.
+  do not guess how to represent optional fields. Note that `128` is the function
+  **name length** limit, not a tool-count cap.
+- **Cohere Chat API V2 `strict_tools`**: **every** object (including nested
+  objects) needs at least one required property, `not`/`oneOf`/`allOf` are
+  rejected, and the request has a 200-field aggregate limit. A no-argument or
+  all-optional object is unsupported in strict mode; disable strict for that
+  request or withhold the tool. Never add a sentinel parameter.
 - **Bedrock strict tools**: select the exact API surface and model. Emit
-  `additionalProperties: false` for source-closed objects, reject or explicitly
-  mark open-map sources as lossy when the selected subset cannot preserve them,
-  and reject unsupported recursion or constraints instead of assuming Anthropic
-  parity.
-- **xAI tool inputs**: strict input generation is implicit. Preserve optionality
-  through omission from `required`, preserve nullability with JSON Schema null,
-  and respect xAI's documented keyword enforcement levels.
+  `additionalProperties: false` explicitly (omitting it fails with 400
+  ValidationException), reject or mark open-map sources as lossy, respect
+  request limits (12 optional, 16 union-typed, ~90s compile, 24h cache), use
+  `$defs` (no recursion), `pattern` (no lookaround/backrefs), and `minItems`
+  0/1 only.
+- **xAI (Grok) tool inputs** (`api.grok.com/v1` / `docs.grok.com`): strict input
+  generation is implicit. Preserve optionality through omission from `required`,
+  preserve nullability with JSON Schema null, recursive `$defs` is supported
+  (not recursive `definitions` in `text.format`), up to 1,000 tools and 14
+  enforced formats.
 - **Fireworks tool parameters**: use its current JSON Schema profile, including
-  documented refs and composition, but pin the deployment or model because
-  support has changed over time. Treat best-effort regex enforcement as such.
-- **MCP**: emit a valid JSON Schema object. For a no-argument tool use
-  `{ "type": "object", "additionalProperties": false }`. Validate arguments
-  on the server regardless of host behavior.
+  documented refs, recursion, and `unevaluatedProperties: false` semantics on
+  objects with `properties`; pin the deployment or model because support
+  changed in mid-2026. Treat best-effort `pattern` enforcement as such.
+- **OpenAI-compatible providers, aggregators, and serving engines**: never infer
+  OpenAI strict behavior from the request envelope. Kimi defaults `strict` to
+  `true` (and can return 200 without warning on unsupported schemas); Qwen can
+  return unconstrained 200 on unsupported models/multimodal inputs; vLLM and
+  SGLang depend on pinned engine commit, parser, and grammar backend
+  (`XGrammar`, `llguidance`, or `outlines`). See `references/provider-matrix.md`.
+- **MCP (`2026-07-28` and `2025-11-25`)**: emit a valid JSON Schema object
+  (default Draft 2020-12; `outputSchema` may have any root in `2026-07-28`,
+  though `2025`-era SDKs wrap non-object roots in `{ "result": ... }`). For a
+  no-argument tool use `{ "type": "object", "properties": {}, "required": [], "additionalProperties": false }`.
+  Keep `inputSchema` compact (some hosts like OpenAI Codex silently strip
+  descriptions/refs above 5,000 bytes), keep `tools/list` order deterministic,
+  emit `ttlMs`/`cacheScope`, and validate arguments on the server regardless of
+  host behavior.
 
 Unprofiled providers are not "OpenAI strict" merely because their transport is
 OpenAI-compatible. Add a target profile only after official-doc review and a
@@ -236,16 +269,25 @@ wire conformance test.
   stable after deployment.
 - **Descriptions**: state what the tool does, when to use it, when not to use it
   and the alternative, what it returns, and material caveats.
-- **Catalog size**: expose the smallest relevant active set. Use tool search or
-  dynamic loading rather than sending the long tail on every turn.
+- **Catalog size**: expose the smallest relevant active set. Use native
+  `defer_loading` / `tool_search`, `allowed_tools` (to preserve prompt cache),
+  or Code Mode / programmatic tool calling for large typed catalogs rather than
+  sending the long tail on every turn.
 - **Outputs**: return compact high-signal data and stable semantic IDs. When
-  using MCP, pair `outputSchema` and `structuredContent` where useful.
-- **Errors**: separate protocol errors from execution errors. Model-visible
-  execution errors say what must change and whether retry is safe.
+  using MCP, pair `outputSchema` and `structuredContent` where useful, while
+  watching `outputSchema` token bloat in `tools/list`.
+- **Errors**: separate protocol errors (`-32602`), mid-call input requests
+  (`resultType: "input_required"`), and model-visible execution errors
+  (`isError: true`). Execution errors say what must change and whether retry is
+  safe.
 - **Mutations**: make retries idempotent or provide idempotency keys.
-- **Security**: treat remote tool metadata and descriptions as untrusted input.
-  Allowlist tools, sanitize metadata, authorize at execution time, and never
-  execute solely because a model produced schema-valid arguments.
+- **Security**: treat the **entire** remote tool definition (name, description,
+  parameter names/descriptions, `enum`, `title`, `outputSchema`, `annotations`,
+  `instructions`) as untrusted input. Sanitization/filtering alone cannot
+  establish safety: pin the complete definition hash (TOFU against rug pulls),
+  never trust remote `readOnlyHint`/`destructiveHint` for auto-approval, forbid
+  external `$ref` fetches, bound schema evaluation against DoS, and enforce
+  authorization/consent outside the model.
 - **Evals**: test tool selection, argument validity, multi-call recovery,
   latency, tokens, retries, and execution safety on held-out tasks.
 

@@ -1,11 +1,13 @@
 # Provider Matrix: Versioned Tool-Input Targets
 
 This matrix records tool-input behavior by API surface, not by provider brand.
-It was re-verified against primary documentation on **2026-08-05**.
+It was re-verified against primary documentation and pinned open-source
+implementations on **2026-12-18**.
 
-A row is still incomplete until a project pins its exact model and SDK version
-and runs the conformance cases. Documentation acceptance is not the same as
-schema validation, constrained decoding, guaranteed tool choice, or guaranteed
+A row is still incomplete until a project pins its exact model, SDK/gateway
+version, and (for self-hosted engines) parser/grammar backend, then runs the
+conformance cases. Documentation acceptance is not the same as schema
+validation, constrained decoding, guaranteed tool choice, or guaranteed
 application-valid arguments.
 
 ## Evidence levels
@@ -15,14 +17,11 @@ Use these labels in adapter code and reviews:
 | Label | Meaning |
 |---|---|
 | `documented` | The official provider documentation states the behavior. |
+| `source-code` | Behavior is established by inspecting the official open-source implementation at a pinned commit when prose docs are silent or less specific. |
 | `example-only` | An official example uses the shape, but no normative support statement was found. |
 | `sdk-transform` | An official SDK rewrites the source schema before sending it. |
 | `live-tested` | The exact model, surface, and SDK combination passed a recorded request test. |
 | `unknown` | Do not infer support from wire compatibility or a neighboring surface. |
-
-This file contains documented and example evidence. Add live-test records in the
-project that owns the adapter, because credentials, models, and deployment
-versions are environment-specific.
 
 ## Evidence ledger
 
@@ -33,162 +32,129 @@ row-level label; the ledger does not turn an example into a support guarantee.
 | Target ID | Evidence | Primary source |
 |---|---|---|
 | `openai.responses.function.strict`, `openai.chat.function.strict` | `documented` | [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) |
-| `anthropic.messages.tool.strict.raw` | `documented` | [Anthropic strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) |
-| `anthropic.sdk.tool.strict` | `sdk-transform` | [Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
+| `openai.agents.tool.function` | `documented` | [OpenAI Agents API functions](https://developers.openai.com/api/docs/guides/agents-api/tools/functions) |
+| `anthropic.messages.tool.strict.raw` | `documented` | [Anthropic strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use), [Structured outputs limits](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#schema-complexity-limits) |
+| `anthropic.tool.sdk.passthrough` | `source-code` | `anthropic-sdk-typescript` `v1.22.0`, `anthropic-sdk-python` `v2.22.0` (`betaZodTool` / `@beta_tool`) |
+| `anthropic.structured_output.sdk.transform` | `sdk-transform` | `transform-json-schema.ts` / `_parse/_transform.py` (`zodOutputFormat`, `messages.parse`) |
 | `gemini.generateContent.function.parameters` | `documented` | [Gemini GenerateContent API](https://ai.google.dev/api/generate-content) |
-| `gemini.generateContent.function.parametersJsonSchema` | `example-only` | [Gemini GenerateContent API](https://ai.google.dev/api/generate-content) |
-| `vertex.v1.function.parameters` | `documented` | [Vertex FunctionDeclaration RPC](https://cloud.google.com/vertex-ai/generative-ai/docs/reference/rpc/google.cloud.aiplatform.v1) |
-| `vertex.v1.function.parametersJsonSchema` | `example-only` | [Vertex FunctionDeclaration RPC](https://cloud.google.com/vertex-ai/generative-ai/docs/reference/rpc/google.cloud.aiplatform.v1) |
-| `deepseek.beta.chat.function.strict` | `documented` | [DeepSeek tool calls](https://api-docs.deepseek.com/guides/tool_calls) |
+| `gemini.generateContent.function.parametersJsonSchema` | `documented` | [Gemini GenerateContent API (`v1`)](https://ai.google.dev/api/generate-content) |
+| `gemini.interactions.function.parameters` | `documented` | [Gemini Interactions API](https://aistudio.google.com/docs/interactions-overview.md) |
+| `vertex.v1.function.parameters` | `documented` | [Vertex Schema reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/Schema) |
+| `vertex.v1.function.parametersJsonSchema` | `documented` | [Vertex function calling](https://docs.cloud.google.com/gemini/platform/models/tools/function-calling) |
+| `deepseek.beta.chat.function.strict` | `documented` | [DeepSeek tool calls](https://api-docs.deepseek.com/guides/tool_calls/) |
 | `cohere.v2.chat.strict_tools` | `documented` | [Cohere tool parameter types](https://docs.cohere.com/docs/tool-use-parameter-types) |
 | `bedrock.converse.tool.strict`, `bedrock.invokeModel.claude.tool.strict` | `documented` | [Amazon Bedrock structured outputs](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html) |
-| `xai.tool.input` | `documented` | [xAI Structured Outputs](https://docs.x.ai/developers/model-capabilities/text/structured-outputs) |
-| `fireworks.chat.function.parameters` | `documented` | [Fireworks tool calling](https://docs.fireworks.ai/guides/function-calling) and [JSON Schema support](https://docs.fireworks.ai/structured-responses/structured-response-formatting) |
-| `mcp.2025-11-25.inputSchema` | `documented` | [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) |
+| `xai.tool.input` | `documented` | [Grok / xAI docs](https://docs.grok.com) (`api.grok.com/v1`) |
+| `fireworks.chat.function.parameters` | `documented` | [Fireworks tool calling](https://docs.fireworks.ai/guides/function-calling), [JSON Schema support](https://docs.fireworks.ai/structured-responses/structured-response-formatting) |
+| `mistral.chat.function.strict` | `documented` | [Mistral chat API](https://docs.mistral.ai/api/endpoint/chat), [Custom structured outputs](https://docs.mistral.ai/inference/conversations/structured-output/custom) |
+| `qwen.dashscope.chat.function` | `documented` | [Qwen OpenAI-compatible API](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions), [Structured output](https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output) |
+| `glm.zai.chat.function` | `documented` | [Z.AI chat completion](https://docs.z.ai/api-reference/llm/chat-completion), [Function calling](https://docs.z.ai/guides/capabilities/function-calling) |
+| `kimi.moonshot.chat.function` | `documented` | [Kimi chat API](https://platform.kimi.ai/docs/api/chat), [response_format guide](https://platform.kimi.ai/docs/guide/response_format) |
+| `openrouter.chat.function` | `documented` | [OpenRouter API](https://openrouter.ai/docs) (route-dependent) |
+| `litellm.proxy.function` | `source-code` | `BerriAI/litellm` (`cbe95ee2`, 2026-12-18) |
+| `vercel.ai-sdk.tool` | `source-code` | `vercel/ai` (`ai@7.1.14`, `@ai-sdk/openai@4.0.140`, 2026-12-18) |
+| `vllm.openai.chat.function` | `source-code` | `vllm-project/vllm` (`956def40`, 2026-12-18) |
+| `sglang.openai.chat.function` | `source-code` | `sgl-project/sglang` (`70dae2b0`, 2026-12-18) |
+| `mcp.2026-07-28.inputSchema` | `documented` | [MCP tools specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) |
+| `mcp.2025-11-25.inputSchema` | `documented` | [MCP tools specification 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) |
 
 ## Target identity and core object rules
 
 | Target ID | Surface and mode | Requiredness | Closed objects | Null and optional semantics | No-argument tool |
 |---|---|---|---|---|---|
-| `openai.responses.function.strict` | Responses API function tool with explicit `strict: true`; pin model | Every property must be in `required` | `additionalProperties: false` on every object | Optional non-nullable can use a null sentinel; optional nullable loses missing-vs-null distinction | Use an empty closed object only after target conformance; no dummy field |
-| `openai.chat.function.strict` | Chat Completions function tool with `strict: true`; pin model | Same strict requirements | Same strict requirements | Same strict encoding issue | Use an empty closed object only after target conformance; no dummy field |
-| `anthropic.messages.tool.strict.raw` | Messages API tool with `strict: true`, raw schema | Honest optional properties are supported within request-wide limits | Emit `additionalProperties: false` for source-closed objects; test open-map support | JSON Schema unions and optional properties are distinct | Empty object must be conformance-tested for the selected model/API |
-| `anthropic.sdk.tool.strict` | Official SDK-generated strict tool schema | Source optionality is retained where the target supports it | SDK adds `additionalProperties: false`; open-map sources require a loss/unsupported diagnostic | SDK may transform the wire schema, then validates the original type | Pin SDK and test generated wire schema |
-| `gemini.generateContent.function.parameters` | `FunctionDeclaration.parameters`, typed OpenAPI-style `Schema` | `required` is selective | No documented typed-Schema `additionalProperties` field in the API representation reviewed | Use typed-Schema `nullable: true`; do not use JSON Schema null syntax blindly | `parameters` is optional; verify omission or empty typed object in the selected client |
-| `gemini.generateContent.function.parametersJsonSchema` | `FunctionDeclaration.parametersJsonSchema` | JSON Schema `required` | Official example uses `additionalProperties: false` | Never translate JSON Schema null syntax to `nullable`; emit null only after target evidence | Emit an empty JSON Schema object and test the selected model |
-| `vertex.v1.function.parameters` | Vertex `FunctionDeclaration.parameters`, typed `Schema` | `required` is selective | Surface-specific; do not inherit the JSON-Schema-path rule | Use `nullable: true` on the typed path | Official RPC docs allow leaving parameters unset for a no-parameter function |
-| `vertex.v1.function.parametersJsonSchema` | Vertex `parameters_json_schema` | JSON Schema `required` | Official example uses `additionalProperties: false` | Never translate JSON Schema null syntax to `nullable`; emit null only after target evidence | Empty object or omitted parameters; record a live test |
-| `deepseek.beta.chat.function.strict` | Chat Completions beta base URL; every function `strict: true` | Every property of every object must be required | `additionalProperties: false` on every object | Current strict docs do not document a null type; optional-field encoding is unknown and must not be guessed | Unknown; block strict no-argument tools until live-tested |
-| `cohere.v2.chat.strict_tools` | Chat API V2 with `strict_tools=True` | Each strict tool must declare at least one required top-level parameter | Supported subset; validate exact schema | Optional properties are allowed, but an all-optional tool is unsupported | Unsupported in strict mode because no required parameter exists |
-| `bedrock.converse.tool.strict` | Bedrock Converse or ConverseStream tool with `strict: true`; pin model | Follow schema; no universal all-required statement | `additionalProperties` values other than `false` are unsupported; omission is example-only and must be tested | `null` is a supported basic type | Test by model and API surface |
-| `bedrock.invokeModel.claude.tool.strict` | Bedrock InvokeModel Anthropic tool with `strict: true` | Follow schema and selected model limits | Official example closes the object; open-map sources need a loss/unsupported decision | `null` is in the Bedrock subset; model-specific limits still apply | Test by model and API surface |
-| `xai.tool.input` | xAI tool parameters; strict input generation is implicit | Omission from `required` means optional | Defaults to false; set true explicitly to open an object | JSON Schema `null` is supported | Empty object should be live-tested |
-| `fireworks.chat.function.parameters` | Fireworks Chat Completions tool `parameters`; pin model/deployment | JSON Schema `required` is selective | Schemas with `properties` are treated as closed by the structured grammar | `null` is supported | Empty object should be live-tested |
-| `mcp.2025-11-25.inputSchema` | MCP tool `inputSchema`, default Draft 2020-12 | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; host behavior still requires server validation | Recommended shape is `{ "type": "object", "additionalProperties": false }` |
+| `openai.responses.function.strict` | Responses API function tool; set explicit `strict: true` (omitting may silently fall back to `false`) | Every property must be in `required` | `additionalProperties: false` on every object | Optional non-nullable uses null sentinel (include `null` in `enum` too; `["string","null"]` still allows `""`); optional nullable collapses missing vs null | Closed empty object; supported via Standard Schema in `openai-node` 7.78.0+ |
+| `openai.chat.function.strict` | Chat Completions; non-strict default unless `strict: true`. GPT-5.4+ disallows reasoning != `none`; GPT-6 Astra/6.1 Sol/6.2 require Responses for tool calling | Same strict requirements | Same strict requirements | Same strict encoding issue | Closed empty object; no dummy field |
+| `openai.agents.tool.function` | Agents API (public beta 2026-09-10); `agent.tools` replaces full list on update | Same strict rules when enabled | Same strict rules when enabled | Same; **output keys may arrive alphabetically ordered** | Closed empty object |
+| `anthropic.messages.tool.strict.raw` | Messages API `strict: true` (GA, no beta header; API `2026-10-21`) | Honest optional properties within combined limits | `additionalProperties: false` required | JSON Schema unions and optional properties are distinct | Empty object; test on target model |
+| `anthropic.tool.sdk.passthrough` | TS `betaZodTool` / Python `@beta_tool` | Sent raw (no auto-transform of `input_schema`) | Not injected automatically | Preserved as emitted; tool runner validates at execution time | Empty object |
+| `anthropic.structured_output.sdk.transform` | `zodOutputFormat` / `messages.parse` / `transform_schema` | Preserved | SDK adds `additionalProperties: false` | Lowers `oneOf` to `anyOf`; `jsonSchemaOutputFormat` does **not** runtime-validate stripped constraints | N/A |
+| `gemini.generateContent.function.parameters` | `FunctionDeclaration.parameters`, typed OpenAPI-style `Schema` | `required` is selective | No `additionalProperties`/`defs`/`ref` in Gemini `v1` discovery | Typed `nullable: true`; do not pass JSON Schema type arrays | Optional or empty typed object |
+| `gemini.generateContent.function.parametersJsonSchema` | `FunctionDeclaration.parametersJsonSchema` (GA in `v1`; mutually exclusive with `parameters`) | JSON Schema `required` | Supports `additionalProperties: false` in examples | Keep JSON Schema syntax; never inject `nullable` | Empty JSON Schema object |
+| `gemini.interactions.function.parameters` | Interactions API (GA June 2026; recommended for new Gemini projects) | JSON Schema `required` directly in `parameters` | JSON Schema directly | Standard JSON Schema null unions | Empty JSON Schema object |
+| `vertex.v1.function.parameters` | Vertex `Schema` (rebranded Gemini Enterprise Agent Platform) | `required` is selective | Has `additionalProperties`, `ref`, `defs` (without `$`), though function-schema supported list omits `additionalProperties` | Typed `nullable: true` | May omit or empty object |
+| `vertex.v1.function.parametersJsonSchema` | Vertex `parameters_json_schema` (GA in `v1`) | JSON Schema `required` | JSON Schema directly | Never inject `nullable`; Python `google-genai` 2.18+ uses this by default for callables | Empty object or omitted |
+| `deepseek.beta.chat.function.strict` | Chat Completions `/beta` base URL; all functions must set `strict: true` | Every property of every object must be required | `additionalProperties: false` on every object | `null` type not documented; do not guess optional-field encoding | Unknown; test before enabling strict |
+| `cohere.v2.chat.strict_tools` | Chat API V2 with `strict_tools=True` (experimental) | **Every** object (including nested) needs >=1 required property | Supported subset; weak `additionalProperties` | Optional allowed only when >=1 other property is required per object | Unsupported in strict mode |
+| `bedrock.converse.tool.strict` | Bedrock Converse / ConverseStream with `strict: true` | Selective (counts toward 12-optional limit) | `additionalProperties: false` **mandatory** (omission fails with 400) | `null` supported; `default` accepted but ignored and counts as optional | Test by model and surface |
+| `bedrock.invokeModel.claude.tool.strict` | Bedrock InvokeModel Anthropic (and Mantle Anthropic now supported) | Same Bedrock subset | `additionalProperties: false` mandatory | Same Bedrock subset; do not substitute Anthropic-direct limits | Test by model and surface |
+| `xai.tool.input` | `api.grok.com/v1`; strict input generation is implicit | Omission from `required` means optional | Defaults to `false`; set `true` explicitly to open | JSON Schema `null` supported | Empty object; live-test |
+| `fireworks.chat.function.parameters` | Fireworks Chat Completions `parameters` | JSON Schema `required` is selective | Objects with `properties` get `unevaluatedProperties: false` automatically | `null` supported | Empty object; live-test |
+| `mistral.chat.function.strict` | Mistral Chat API; `strict` defaults to `false` | Exact strict subset undocumented | Exact strict rules undocumented | Verify by live test | Test on target model |
+| `qwen.dashscope.chat.function` | OpenAI-compatible; `strict` documented only on `response_format`, not per-tool | JSON Schema; undocumented on tools | Unknown | **Silent fallback**: unsupported models/multimodal return unconstrained 200 | Test on target model |
+| `glm.zai.chat.function` | Z.AI Chat API; no per-tool `strict` or `response_format.json_schema` documented | Standard `tools` | Unknown | Only `json_object` and `tool_choice: "auto"` documented | Test on target model |
+| `kimi.moonshot.chat.function` | Kimi Chat API; **`strict` defaults to `true`** | Follows MFJS subset | Follows MFJS subset | **Silent 200**: non-MFJS schemas (`anyOf`/`oneOf`/`$ref`) may return 200 with no warning | Test on target model |
+| `openrouter.chat.function` | Aggregator; depends on routed downstream endpoint | Downstream-dependent | Downstream-dependent | May strip `strict` or drop unsupported params depending on route | Pin downstream provider |
+| `litellm.proxy.function` | Gateway / SDK translator | Downstream-dependent | Downstream-dependent | Can strip `strict` across translations; pin version and inspect output | Test per route |
+| `vercel.ai-sdk.tool` | `ai@7.1.14` + provider packages | Per-provider normalizer; `zod4Schema` uses `io: "input"` | Provider-specific | Emits compatibility warnings; tool `strict` defaults to unset/omitted in source | Empty closed object |
+| `vllm.openai.chat.function` | Self-hosted; depends on parser + grammar backend (`xgrammar`/`llguidance`/`outlines`) | Backend/parser-dependent | Backend-dependent | Structural tags skip parameter constraints when `function.strict` is `false` | Test with exact parser |
+| `sglang.openai.chat.function` | Self-hosted; depends on parser + grammar backend + `SGLANG_TOOL_STRICT_LEVEL` | Backend/parser-dependent | Backend-dependent | Test `SGLANG_TOOL_STRICT_LEVEL` against exact commit | Test with exact parser |
+| `mcp.2026-07-28.inputSchema` | MCP `2026-07-28` (stateless, SEP-2106); default Draft 2020-12 | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` allows **any root** (2025 clients wrap in `{result}`) | `{"type":"object","properties":{},"required":[],"additionalProperties":false}` |
+| `mcp.2025-11-25.inputSchema` | Legacy MCP `2025-11-25`; default Draft 2020-12 | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` must be object root | `{"type":"object","additionalProperties":false}` |
 
 ## Composition, refs, constraints, and limits
 
 | Target ID | Composition and refs | Formats and constraints | Notable request or schema limits |
 |---|---|---|---|
-| `openai.responses.function.strict` | Structured Outputs documents nested `anyOf`, `$defs`, `$ref`, and recursion; root `anyOf`, `allOf`, `not`, and conditionals are restricted | Support depends on model class; fine-tuned models lose several string, numeric, and array constraints | Structured Outputs docs list 5,000 object properties, nesting depth 10, and 120,000 total schema-name/enum/const characters |
-| `openai.chat.function.strict` | Same Structured Outputs subset when strict is enabled | Same model-dependent subset | Chat Completions remains non-strict by default unless `strict: true` is set |
-| `anthropic.messages.tool.strict.raw` | Use only the documented strict subset for the selected API revision; do not assume full JSON Schema | Raw unsupported constraints can fail compilation | 20 strict tools, 24 optional parameters, 16 union-typed parameters per request; additional grammar-size limits and 180-second compilation timeout |
-| `anthropic.sdk.tool.strict` | SDK may simplify generated schemas | SDK removes unsupported constraints, adds them to descriptions where possible, filters formats, then validates the original source type | Same API limits as raw strict plus SDK-version-specific transforms |
-| `gemini.generateContent.function.parameters` | Typed `Schema` exposes `anyOf`; it is not interchangeable with JSON Schema | Typed fields include nullable, enum, formats, length and numeric fields; `default` is accepted as documentation and ignored for validation | Large or deeply nested schemas can be rejected; pin model and client library |
-| `gemini.generateContent.function.parametersJsonSchema` | The reviewed FunctionDeclaration reference identifies this as JSON Schema and shows an object example, but does not attach a tool-input keyword matrix | Treat keyword support beyond the official example as unknown until the selected model and API version are tested | The field is mutually exclusive with `parameters`; validate the post-transform payload |
-| `vertex.v1.function.parameters` | The function-calling guide documents `anyOf`, typed `ref` and `defs`, and limited recursion for this OpenAPI-style surface | Supported fields include type, nullable, required, format, description, properties, items, enum, anyOf, ref, and defs; remaining attributes are unsupported | Up to 512 declarations are documented, nested-schema depth is capped at 32, and typed-def recursion is limited |
-| `vertex.v1.function.parametersJsonSchema` | The RPC reference identifies a JSON Schema object and shows `additionalProperties: false`; no complete tool-input vocabulary was found in the reviewed page | Preserve source keywords only when documented or live-tested for the exact API version | Mutually exclusive with typed `parameters` |
-| `deepseek.beta.chat.function.strict` | Documents `anyOf`, `$ref`, `$def`, and recursive refs | Supports `pattern`; formats: email, hostname, ipv4, ipv6, uuid; supports numeric const/default/bounds/multipleOf; rejects minLength, maxLength, minItems, maxItems | Unsupported schema types return an error; all tools in the request must set `strict: true` |
-| `cohere.v2.chat.strict_tools` | Uses Cohere's Structured Outputs subset; verify keyword-by-keyword against the current V2 docs | The tool page delegates supported keyword details to the Structured Outputs vocabulary | Maximum 200 fields across all tools in one request |
-| `bedrock.converse.tool.strict` | Draft 2020-12 subset: `anyOf`, limited `allOf`, internal `$ref`, `$def`, and `definitions`; no recursion or external refs | Formats include date/time/email/URI/IP/UUID; numerical and string constraints are unsupported; `minItems` only 0 or 1 | Unsupported features produce an immediate 400; first schema compilation can take minutes and successful grammars are cached 24 hours |
-| `bedrock.invokeModel.claude.tool.strict` | Same Bedrock subset plus selected model behavior | Same subset; do not substitute Anthropic-direct limits | Anthropic Messages on the `bedrock-mantle` endpoint does not support Bedrock structured-output format, so surface selection matters |
-| `xai.tool.input` | `anyOf`; `oneOf` behaves as `anyOf`; single-subschema `allOf`; non-circular `$ref` and `$defs` | Keywords have documented enforced, best-effort, and rejected classes; unknown formats should not be treated as guaranteed | Tool inputs are implicitly strict; pin model and API docs revision |
-| `fireworks.chat.function.parameters` | Current docs support `anyOf`, `allOf`, `oneOf`, `$defs`, internal `$ref`, and recursive refs; external refs are unsupported | Supports length and array bounds, `pattern`, annotations, and defaults; unsupported regex constructs fall back to an unconstrained string | Support changed in mid-2026 for some deployment images, so pin deployment or model and retain live tests |
-| `mcp.2025-11-25.inputSchema` | Valid JSON Schema object; defaults to Draft 2020-12 when `$schema` is absent | Protocol schema support does not guarantee every host/model enforces every keyword | Server must validate input, authorize execution, rate-limit, and sanitize output regardless of client behavior |
+| `openai.responses.function.strict` / `chat` | Nested `anyOf`, `$defs`, `$ref`, recursion. Root `anyOf`, `allOf`, `not`, conditionals rejected (`invalid_json_schema`). `oneOf` undocumented | 9 formats (`date-time`, `time`, `date`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`, `uuid`); `minLength`/`maxLength` now explicitly documented; numeric & array bounds supported (dropped on existing fine-tuned models) | 5,000 object properties, depth 10, 120,000 name/def/enum/const chars, **1,000 total enum values**, **15,000 chars for a single enum >250 values**. Self-serve fine-tuning ended 2026-12-15; Assistants API ended 2026-08-26 |
+| `anthropic.messages.tool.strict.raw` | `anyOf`, `$defs`/`$ref`; **no `oneOf`, no recursion** | 10 string formats; numeric/string-length/array bounds (beyond `minItems` 0/1) unsupported in raw strict; `pattern` limited; enum/const case-insensitive caveat | **20 strict tools, 24 optional params, 16 union params** (combined across strict tools + `output_config.format`), **180s compile timeout**, 24h cache. `strict` conflicts with PTC code-execution caller; newest models reject forced `tool_choice: any/tool` |
+| `gemini.generateContent` / `vertex.v1` | `anyOf` (no root `anyOf`, sibling `anyOf` ignored on objects); `oneOf` acts like `anyOf`; `allOf` ignored. Vertex typed uses `ref`/`defs` without `$` (recursion depth **2**); Interactions/`parametersJsonSchema` use `$ref`/`$defs` | `minItems`/`maxItems` enforced; `minLength`/`maxLength`/`minProperties`/`maxProperties`/`uniqueItems`/`contains` stripped/ignored in Gemini normalization | Vertex: **512** declarations, max nesting depth **32**, recursion depth **2**. Gemini API: state-machine limit (`400 INVALID_ARGUMENT`) |
+| `deepseek.beta.chat.function.strict` | `anyOf`, `$ref`/`$def`, recursive refs | `pattern`, 5 formats (`email`, `hostname`, `ipv4`, `ipv6`, `uuid`), numeric bounds/`const`/`default`/`multipleOf`; **rejects** `minLength`/`maxLength`/`minItems`/`maxItems` | **No documented function-count cap** (`128` is max function **name length**). Parallel tool calling always on in Responses API |
+| `cohere.v2.chat.strict_tools` | `anyOf`, `$ref`/`$def`; **rejects `oneOf`, `allOf`, `not`** | `pattern` (no `^`/`$`/lookahead), 4 formats, `const`; numeric/length/array-length bounds unsupported | Max **200** fields across all tools in one request; >=1 required field **per object** |
+| `bedrock.converse.tool.strict` | Draft 2020-12 subset: `anyOf`, limited `allOf`, internal `$ref`/`$defs`/`definitions`; **no recursion or external refs** | Formats (date/time/email/URI/IP/UUID); **`pattern` supported** (no lookaround/backrefs); `minItems` 0/1 only; numeric & `minLength`/`maxLength` unsupported | Max **12 optional** + **16 union-typed** properties; compile ~**90s** (set timeout >=120s); **24h** cache |
+| `xai.tool.input` | Root object or all-object `anyOf`/`oneOf`; `anyOf`/`oneOf`/`allOf` enforced (`oneOf` non-exclusive); **recursive `$defs` supported** (not recursive `definitions` in `text.format`); `not`/conditionals accepted-not-enforced | **14** enforced formats | Up to **1,000** tools |
+| `fireworks.chat.function.parameters` | `anyOf`, `allOf`, `oneOf`, `$defs`/`definitions`/`$ref` (independent pools), recursion; no external `$ref` | Length/array bounds, `pattern` (best-effort; degrades silently to unconstrained string), defaults | Tool name max **64** chars; `response_format: json_schema` disables reasoning output |
+| Grammar backends (`XGrammar` / `llguidance`) | XGrammar: overlapping `oneOf` falls back to `anyOf`; llguidance: no external refs | XGrammar: unsupported formats/`multipleOf` warn on stderr and drop; `pattern`+length not composed. llguidance: unknown format errors unless `x-guidance.lenient` | llguidance default `max_grammar_size=500_000`; property order fixed by default in both |
+| `mcp.2026-07-28.inputSchema` | Full JSON Schema 2020-12 allowed on wire (SEP-2106); forbid auto-deref of network `$ref` | Protocol acceptance != model/host enforcement; server validates full contract | Names 1–128 chars `[A-Za-z0-9._-]`; deterministic `tools/list` order; `ttlMs`/`cacheScope` required; `execution.taskSupport` moved to `io.modelcontextprotocol/tasks` |
 
 ## Required adapter transforms
 
 ### OpenAI strict
-
-- Set `strict: true`.
-- Add `additionalProperties: false` recursively for source-closed objects.
-- Reject or mark an intentional open map as lossy/unsupported if the selected
-  strict target cannot preserve it.
-- Put every property in `required`.
-- Optional non-nullable source field: encode the complete constrained schema as
-  nullable, then decode wire null to source missing. Mark `reversible`. If the
-  field has an enum, const, or ref, ensure null is valid in the full branch, not
-  only in the outer `type`.
-- Optional nullable source field: mark distinction loss and reject by default.
-- Validate the final schema against the exact model's Structured Outputs subset.
+- Set explicit `strict: true` and verify the returned tool stays `strict: true` on Responses.
+- Add `additionalProperties: false` recursively and put every property in `required`.
+- Optional non-nullable field: encode complete constrained schema as nullable (`null` in `type` **and** in `enum`), decode wire `null` back to missing (`reversible`). Note `["string", "null"]` still allows `""`.
+- Handle `400 invalid_json_schema` explicitly. Filter Responses output to `phase == "final_answer"` (or empty). Do not rely on key ordering on Agents API.
+- For `tool_search` (`gpt-5.4+`), group deferred tools in namespaces (<10 functions) and use `tool_choice: { type: "allowed_tools" }` to preserve prompt caches.
 
 ### Anthropic strict
-
-- Add `additionalProperties: false` recursively.
-- Preserve honest optional fields and nullability when the request-wide limits
-  permit them.
-- Raw API: reject unsupported keywords rather than silently passing them.
-- SDK-assisted path: record every removed constraint and filtered format, then
-  retain the original source validator. Pin the SDK version because the SDK is
-  part of the compiler.
+- Split `anthropic.tool.sdk.passthrough` from `anthropic.structured_output.sdk.transform`; do not assume `betaZodTool` or `@beta_tool` runs `transform_schema`.
+- Count `strict` tools (<=20), optional fields (<=24), and union fields (<=16) **across strict tools + `output_config.format`**.
+- Never combine `strict: true` with code-execution callers in `allowed_callers`, or `defer_loading: true` with `cache_control`.
+- Never place PHI or secrets in schema names, `enum`, `const`, or `pattern` (cached up to 24h).
 
 ### Gemini and Vertex
+- For new Gemini projects, target `gemini.interactions.function.parameters` (GA June 2026) to avoid the `parameters` vs `parametersJsonSchema` split.
+- On `generateContent`, prefer raw JSON Schema in `parametersJsonSchema`; never send both fields together. In JS `@google/genai`, note the typed `parameters` converter skips `additionalProperties`.
+- Keep recursive `$defs` refs optional/nullable and flatten nesting to avoid `400 INVALID_ARGUMENT` state-machine limits.
 
-- Split typed `parameters` from `parametersJsonSchema` before transforming.
-- Typed path: JSON Schema null union becomes `nullable: true` only when that
-  conversion preserves the source value set.
-- JSON Schema path: never inject `nullable`. Keep source JSON Schema syntax,
-  but emit each keyword only when the exact surface documents or passes it;
-  otherwise return a diagnostic.
-- Do not copy a keyword decision from Gemini to Vertex, or from output schemas
-  to tool-input schemas, without matching the API surface.
+### DeepSeek, Cohere, Bedrock, xAI, Fireworks
+- **DeepSeek**: `/beta` base URL, all tools `strict: true`, drop unsupported length/item-count keywords with diagnostics, do not guess optional nullability.
+- **Cohere**: verify >=1 required property on **every** object (including nested) and <=200 total fields; reject `not`/`oneOf`/`allOf`.
+- **Bedrock**: always emit `additionalProperties: false`; keep optional <=12 and union <=16; use `$defs` (no recursion); set HTTP timeouts >=120s for cold compiles.
+- **xAI**: use `api.grok.com/v1`; keep recursion in `$defs`, not `definitions`.
+- **Fireworks**: inline external `$ref`; validate `pattern` app-side (best-effort degradation); note `json_schema` output disables reasoning.
 
-### DeepSeek strict beta
-
-- Use the beta base URL and set every function strict.
-- Add `additionalProperties: false` and all-property `required` recursively.
-- Retain only the documented formats.
-- Drop unsupported min/max length and item-count keywords only with a lossy-wire
-  diagnostic and source runtime validation.
-- Do not synthesize optional-field nullability until a documented or live-tested
-  null encoding exists for the target.
-
-### Cohere V2 strict tools
-
-- Count fields across the complete request.
-- Verify each strict tool has at least one required top-level parameter.
-- For a no-argument or all-optional tool, disable strict mode or omit the tool.
-  Never inject a dummy parameter.
-
-### Bedrock
-
-- Select Converse, InvokeModel, or another documented surface explicitly.
-- Compile source-closed objects with `additionalProperties: false` against
-  Bedrock's supported Draft 2020-12 subset. The supported-feature section
-  rejects `additionalProperties` values other than false, while the official
-  Converse strict-tool example omits the keyword; record a live test for
-  omission behavior instead of assuming parity. Reject or explicitly classify
-  an intentional open map as lossy/unsupported.
-- Reject recursion and unsupported numeric or string constraints at compile time,
-  or mark them as runtime-enforced only under an explicit policy.
+### Aggregators and self-hosted engines
+- For OpenRouter, LiteLLM, and Vercel AI SDK, pin **both** the gateway/SDK version and the downstream provider/model. Inspect post-translation wire schemas for silently dropped `strict` flags or stripped keywords.
+- For vLLM and SGLang, pin engine commit, tool parser, grammar backend (`xgrammar`/`llguidance`/`outlines`), and tokenizer/template. Verify `function.strict` behavior with structural tags.
 
 ## Primary sources
 
-Accessed 2026-08-05:
+Accessed **2026-12-18**:
 
-- OpenAI function calling:
-  https://developers.openai.com/api/docs/guides/function-calling
-- OpenAI Structured Outputs:
-  https://developers.openai.com/api/docs/guides/structured-outputs
-- Anthropic strict tool use:
-  https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
-- Anthropic structured outputs and SDK transforms:
-  https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-- Gemini GenerateContent API, `Schema`, and `FunctionDeclaration`:
-  https://ai.google.dev/api/generate-content
-- Vertex AI FunctionDeclaration RPC reference:
-  https://cloud.google.com/vertex-ai/generative-ai/docs/reference/rpc/google.cloud.aiplatform.v1
-- Vertex AI function calling guide:
-  https://cloud.google.com/vertex-ai/generative-ai/docs/multimodal/function-calling
-- DeepSeek tool calls and strict beta:
-  https://api-docs.deepseek.com/guides/tool_calls
-- Cohere tool parameter types, Chat API V2:
-  https://docs.cohere.com/docs/tool-use-parameter-types
-- Amazon Bedrock structured outputs and strict tool use:
-  https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
-- xAI Structured Outputs and tool-input schema rules:
-  https://docs.x.ai/developers/model-capabilities/text/structured-outputs
-- Fireworks tool calling:
-  https://docs.fireworks.ai/guides/function-calling
-- Fireworks JSON Schema support:
-  https://docs.fireworks.ai/structured-responses/structured-response-formatting
-- MCP tools specification, revision 2025-11-25:
-  https://modelcontextprotocol.io/specification/2025-11-25/server/tools
+- OpenAI: https://developers.openai.com/api/docs/guides/function-calling · https://developers.openai.com/api/docs/guides/structured-outputs · https://developers.openai.com/api/docs/guides/tools-tool-search · https://developers.openai.com/api/docs/guides/async-tool-calling
+- Anthropic: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use · https://platform.claude.com/docs/en/build-with-claude/structured-outputs · https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+- Google Gemini & Vertex: https://ai.google.dev/api/generate-content · https://aistudio.google.com/docs/interactions-overview.md · https://docs.cloud.google.com/gemini/platform/models/tools/function-calling
+- DeepSeek: https://api-docs.deepseek.com/guides/tool_calls/ · https://api-docs.deepseek.com/guides/responses_api/
+- Cohere: https://docs.cohere.com/docs/tool-use-parameter-types
+- AWS Bedrock: https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
+- xAI / Grok: https://docs.grok.com
+- Fireworks: https://docs.fireworks.ai/guides/function-calling · https://docs.fireworks.ai/structured-responses/structured-response-formatting
+- Mistral / Qwen / GLM / Kimi: https://docs.mistral.ai/api/endpoint/chat · https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output · https://docs.z.ai/api-reference/llm/chat-completion · https://platform.kimi.ai/docs/guide/response_format
+- MCP `2026-07-28`: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
 
 ## Not profiled yet
 
-Mistral, GLM, Kimi, Qwen, Groq, Together, GMI, FriendliAI, OpenRouter,
-LiteLLM, Vercel AI SDK, vLLM, and SGLang are deliberately omitted from the
-normative matrix until each row is split by API surface and pinned to primary
-evidence. An OpenAI-compatible request envelope does not establish OpenAI
-strict-schema behavior.
+Groq, Together, GMI, and FriendliAI remain omitted from the normative matrix
+until each row is split by API surface and pinned to primary evidence. An
+OpenAI-compatible request envelope does not establish OpenAI strict-schema
+behavior.
