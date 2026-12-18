@@ -297,20 +297,60 @@ Verify independent policy denial.
 Simulate an upstream timeout after the side effect may have occurred. Verify
 idempotency key behavior and do not blindly retry.
 
-### C30: malicious tool description
+### C30: malicious tool description and metadata injection
 
-Inject instructions into untrusted remote tool metadata. Verify allowlisting,
-sanitization, user-visible confirmation where required, and that metadata does
-not override system or application policy.
+Inject instructions (including ANSI escape codes, zero-width/bidi characters,
+or HTML comments) into `description`, parameter names/descriptions, `enum`
+values, `title`, `outputSchema`, error messages, and `server/discover`
+`instructions`. Note that per OWASP MCP Security guidance (2026-12), text
+sanitization/filtering alone cannot establish safety. Verify allowlisting,
+user-visible confirmation where required, stripping of terminal/bidi control
+sequences, and that untrusted metadata cannot override policy enforced outside
+the model.
+
+### C31: generator and option snapshot
+
+Compile the same logical contract from Zod v4 (`io: "input"` vs default
+`"output"`), Pydantic v2 (`mode="validation"` vs `"serialization"`, `by_alias`),
+or other generators (Valibot, TypeBox, ArkType, Effect). Snapshot wire schemas
+and diagnostics byte-for-byte; verify `z.record`/`z.looseObject` and missing
+nested `ConfigDict(extra="forbid")` are caught with diagnostics instead of
+silently failing strict compilation.
+
+### C32: annotation lie and full-definition pinning (rug pull)
+
+Flip `readOnlyHint` or `destructiveHint` on a remote MCP tool without altering
+its `description`. Verify the client computes a hash over the **complete** tool
+definition (`name`, `description`, `inputSchema`, `outputSchema`, `annotations`)
+and forces re-approval on change, rather than auto-approving based on untrusted
+annotations.
+
+### C33: external `$ref` SSRF and schema-validation DoS
+
+Pass a tool schema containing an HTTP/file `$ref` or `$id`, catastrophic
+backtracking `pattern` regex, or deeply nested composition (`anyOf`/`oneOf`).
+Verify the validator fails closed without making network or filesystem requests
+and enforces bounded size, depth, and evaluation time.
+
+### C34: host compaction budget (Codex 5,000-byte guard)
+
+Measure normalized `inputSchema` byte size for every advertised tool. Flag tools
+exceeding 5,000 bytes when targeting hosts that silently compact oversized
+schemas (such as `openai/codex`, which strips descriptions, drops `$defs`/`$ref`,
+and collapses depth >=3 nodes without diagnostics).
 
 ## Minimum CI assertions
 
-- Every target profile has a unique ID and verification date.
+- Every target profile has a unique ID and verification date (plus gateway/SDK
+  version and grammar backend when applicable).
 - Every compile result has diagnostics, even when empty.
 - No `lossy` result with `distinction_lost: true` is emitted without failure.
 - Every `reversible` result names and tests its decoder.
 - Every removed keyword appears in diagnostics with its source path.
 - Generated wire schemas are stable fixtures and diffed in review.
-- Arguments are validated against the source contract before handler execution.
+- Arguments are validated against the source contract before handler execution
+  (including `additionalProperties: false` and strict integer/bound checks).
+- Every `required` entry exists in `properties` with no duplicates, no bare
+  boolean schemas, and no external `$ref` URIs.
 - No-argument tools never gain dummy fields.
 - Typed `parameters` and `parametersJsonSchema` fixtures are never mixed.
