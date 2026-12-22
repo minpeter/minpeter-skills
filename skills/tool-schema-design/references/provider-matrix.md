@@ -138,7 +138,7 @@ row-level label; the ledger does not turn an example into a support guarantee.
 ### Aggregators and self-hosted engines
 - For OpenRouter, LiteLLM, and Vercel AI SDK, pin **both** the gateway/SDK version and the downstream provider/model. Inspect post-translation wire schemas for silently dropped `strict` flags or stripped keywords.
 - For vLLM and SGLang, pin engine commit, tool parser, grammar backend (`xgrammar`/`llguidance`/`outlines`), and tokenizer/template. Verify `function.strict` behavior with structural tags.
-- **Host normalizers**: `openai/codex` (`codex-rs`) runs progressive compaction (default configurable threshold **5,000 bytes**, max depth **3**): stripping descriptions, dropping `$defs`/`$ref`, collapsing depth >=3 nodes, and `prune_schema_compositions` (each pass runs only if the previous stays over budget; see `C34`).
+- **Host normalizers**: `openai/codex` (`codex-rs`) runs progressive compaction (default configurable threshold **5,000 bytes**, max depth **3**): stripping descriptions, dropping `$defs`/`$ref`, collapsing depth >=3 nodes, and `prune_schema_compositions` (each pass runs only if the previous stays over budget; see `C34`). Confirmed `live-tested` on `codex-cli 0.178.0` (2026-12-23): a `7,269 B` tool schema was silently compacted to `1,376 B` with every parameter description stripped (including inside `$defs`) while retaining `required`/`type`/`enum`; namespaced MCP tools were emitted with `strict: false`, and even `< 5,000 B` schemas had `minimum`, `maximum`, and `minLength` stripped on the wire.
 
 ## Primary sources
 
