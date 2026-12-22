@@ -172,11 +172,12 @@ npm attaches provenance automatically.
 - `publishConfig: { "access": "public" }` per package (provenance is automatic
   under trusted publishing; if you also set `"provenance": true`, pass
   `--provenance=false` on the one-time local bootstrap below).
-- **One-time setup:** configure the package's *Trusted Publisher* on npmjs.com
-  (org/user + repo + workflow filename). **Caveat:** OIDC can't publish a
-  package's *first ever* version — do a one-time local bootstrap publish
-  (`npm publish --access public --provenance=false`), then configure OIDC and
-  never store an `NPM_TOKEN` in GitHub Secrets.
+- **One-time setup (human maintainer):** OIDC can't publish a package's *first
+  ever* version, so the human maintainer runs a one-time local bootstrap publish
+  from their own terminal (`npm publish --access public --provenance=false`) and
+  connects the package's *Trusted Publisher* on npmjs.com (org/user + repo +
+  workflow filename). Never handle npm credentials in an agent session or store
+  an `NPM_TOKEN` in GitHub Secrets.
 
 Step-by-step + the release workflow: **[`references/publishing-oidc.md`](references/publishing-oidc.md).**
 

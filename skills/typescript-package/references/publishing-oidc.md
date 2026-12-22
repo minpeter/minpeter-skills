@@ -18,22 +18,22 @@ Resolve current GitHub Action major tags before copying the workflow
 `changesets/action`). Keep the workflow version-free in this guide so it does
 not age into stale action tags.
 
-## First release (bootstrap a brand-new package)
+## First release (manual maintainer bootstrap for a brand-new package)
 
-OIDC **cannot create a package's first-ever version** (npm/cli #8544) — the trusted
-publisher can only be configured on a package that already exists. So the very first
-release is a one-time local publish; everything after is CI/OIDC.
+OIDC **cannot create a package's first-ever version** (npm/cli #8544) — the
+trusted publisher can only be configured on a package that already exists. The
+**human maintainer** runs the one-time initial publish manually in their own
+interactive terminal (never ask an agent to authenticate, read credentials, or
+handle npm tokens); everything after is automated CI/OIDC.
 
 ```bash
-# 1. authenticate locally (or use a granular automation token)
-npm login
-
-# 2. build the package
+# 1. build the package
 pnpm --filter <pkg> build
 
-# 3. first publish from your machine. Scoped packages MUST pass --access public.
-#    Pass --provenance=false if publishConfig.provenance is true (local npm publish
-#    cannot generate OIDC provenance and otherwise fails with EUSAGE).
+# 2. human maintainer runs the initial publish from their own authenticated
+#    terminal (scoped packages MUST pass --access public; pass
+#    --provenance=false if publishConfig.provenance is true because local
+#    publish cannot generate OIDC provenance and otherwise fails with EUSAGE).
 cd packages/<pkg> && npm publish --access public --provenance=false
 ```
 
@@ -99,12 +99,11 @@ jobs:
   create and approve pull requests"** enabled. New repos default to *read* with PR
   creation **off**, so the first CI run that tries to open a Version Packages PR
   fails with `403: GitHub Actions is not permitted to create or approve pull
-  requests`. Fix: keep default workflow permissions **read-only** and enable the
-  PR-creation checkbox (or via API:
-  `gh api repos/{owner}/{repo}/actions/permissions/workflow -X PUT -F default_workflow_permissions=read -F can_approve_pull_request_reviews=true`),
-  then re-run the failed workflow. Do **not** set
-  `default_workflow_permissions=write`, which grants write permissions to every
-  workflow in the repo that omits an explicit `permissions:` block.
+  requests`. Fix: ask the repo admin to keep default workflow permissions
+  **read-only** and enable the PR-creation checkbox in repository Settings,
+  then re-run the failed workflow. Do **not** set default workflow permissions
+  to *read and write*, which grants write permissions to every workflow in the
+  repo that omits an explicit `permissions:` block.
 - **Do not** set `NODE_AUTH_TOKEN` / `NPM_TOKEN` on the publish step — npm falls
   back to token auth if it's present and OIDC won't engage. (A read-only token for
   an earlier private-dep `pnpm install` is fine, just not on publish.)
