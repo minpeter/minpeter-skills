@@ -4,6 +4,9 @@ Resolve versions when you scaffold. Do **not** copy stale package versions from
 this skill:
 
 ```bash
+# Node <=24: activate pnpm via Corepack.
+# Node 25+ (Corepack removed from Node): install standalone pnpm and run `pnpm self-update`,
+# or install `corepack` separately before running `corepack use pnpm@latest`.
 corepack enable
 corepack use pnpm@latest
 
@@ -11,7 +14,7 @@ corepack use pnpm@latest
 pnpm add -DwE @biomejs/biome@latest
 
 # Let pnpm write current ranges for the rest of the toolchain.
-pnpm add -Dw @arethetypeswrong/cli@latest @changesets/cli@latest tsdown@latest tsx@latest turbo@latest typescript@latest ultracite@latest vitest@latest
+pnpm add -Dw @arethetypeswrong/cli@latest @changesets/cli@latest @types/node@latest @vitest/coverage-v8@latest tsdown@latest tsx@latest turbo@latest typescript@latest ultracite@latest vitest@latest
 ```
 
 After that, keep the resolved `packageManager`, `devDependencies`, and lockfile
@@ -32,7 +35,8 @@ this skill.
 packages:
   - "packages/*"        # omit the whole block for a single-package repo
 
-# esbuild (tsdown/vitest) has a postinstall build script; approve it so install exits 0
+# esbuild (Vitest/Vite/tsx) has a postinstall build script; approve it so install exits 0
+# (tsdown itself uses Rolldown/Oxc, not esbuild)
 onlyBuiltDependencies:
   - esbuild
 verifyDepsBeforeRun: false
@@ -65,6 +69,8 @@ verifyDepsBeforeRun: false
     "@arethetypeswrong/cli": "^<resolved-latest>",
     "@biomejs/biome": "<resolved-latest-exact>",
     "@changesets/cli": "^<resolved-latest>",
+    "@types/node": "^<resolved-latest>",
+    "@vitest/coverage-v8": "^<resolved-latest>",
     "tsdown": "^<resolved-latest>",
     "tsx": "^<resolved-latest>",
     "turbo": "^<resolved-latest>",
@@ -130,15 +136,28 @@ verifyDepsBeforeRun: false
 
 ```jsonc
 {
-  // No customConditions here, so declaration emit resolves sibling deps to dist,
-  // not to their .ts source. This is the #1 source-condition footgun.
+  // No customConditions here (explicitly empty), so declaration emit resolves
+  // sibling deps to dist, not to their .ts source. This is the #1 footgun.
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "noEmit": false }
+  "compilerOptions": {
+    "noEmit": false,
+    "customConditions": []
+  }
 }
 ```
 
-> Single-package repo: drop `tsconfig.build.json` and the `customConditions` line —
-> you don't need the source condition without internal deps.
+## Per-package `packages/<pkg>/tsconfig.json` — required by per-package `typecheck`
+
+```jsonc
+{
+  "extends": "../../tsconfig.json",
+  "include": ["src"]
+}
+```
+
+> Single-package repo: drop `tsconfig.build.json`, per-package `tsconfig.json`,
+> and the `customConditions` line — you don't need the source condition without
+> internal deps.
 
 ---
 
@@ -180,7 +199,7 @@ verifyDepsBeforeRun: false
   "repository": { "type": "git", "url": "git+https://github.com/minpeter/<repo>.git" },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist", "README.md"],
+  "files": ["dist"],
   "exports": {
     "./package.json": "./package.json",
     ".": {
@@ -202,7 +221,7 @@ verifyDepsBeforeRun: false
     "test": "vitest run",
     "attw": "attw --pack ."
   },
-  "publishConfig": { "access": "public", "provenance": true }
+  "publishConfig": { "access": "public" }
 }
 ```
 
@@ -240,8 +259,10 @@ The `.` root export above points at `src/index.ts`. If that file is a **pure
 re-export barrel**, ultracite's `noBarrelFile` will (correctly) flag it — and the
 zero-ignore rule means you **don't** silence it. Two clean options:
 
-- **Preferred:** drop the root `.` barrel and expose **subpath exports** that point
-  at real modules (`"./client"`, `"./server"`, …). Best for tree-shaking.
+- **Preferred:** drop the root `.` barrel — **and also remove `"main"` and
+  `"types"` from `package.json`** so `attw` and legacy resolvers do not point at
+  a nonexistent `dist/index.js` — and expose **subpath exports** that point at
+  real modules (`"./client"`, `"./server"`, …). Best for tree-shaking.
 - If you keep a root `.`, make `src/index.ts` hold **actual API code**, not only
   `export … from`. A handful of re-exports in a tiny lib is usually fine; a
   growing barrel is the smell the rule exists to catch.
@@ -259,7 +280,9 @@ export default defineConfig({
   root: "src",
   dts: true,
   sourcemap: true,
-  // tsdown emits .d.ts via the build tsconfig (no custom condition) — see tsconfig.build.json
+  // Explicit build tsconfig (no customConditions) so .d.ts resolves sibling deps
+  // to built dist rather than .ts source. Omit for single-package repos.
+  tsconfig: "../../tsconfig.build.json",
   // add format: ["esm", "cjs"] ONLY for the dual variant above
 });
 ```
@@ -315,7 +338,7 @@ export default defineConfig({
 
 ```json
 {
-  "$schema": "https://unpkg.com/@changesets/config@<installed-changesets-version>/schema.json",
+  "$schema": "https://unpkg.com/@changesets/config/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
   "fixed": [],
@@ -336,15 +359,22 @@ name: CI
 on:
   pull_request: { branches: [main] }
   push: { branches: [main] }
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Test the minimum supported LTS from `engines.node` alongside latest LTS/current.
+        node-version: ["<engines-min-major>", "lts/*"]
     steps:
       - uses: actions/checkout@<current-major>
       - uses: pnpm/action-setup@<current-major>
       - uses: actions/setup-node@<current-major>
         with:
-          node-version: current
+          node-version: ${{ matrix.node-version }}
           check-latest: true
           cache: pnpm
       - run: pnpm install --frozen-lockfile

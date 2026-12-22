@@ -32,8 +32,9 @@ npm login
 pnpm --filter <pkg> build
 
 # 3. first publish from your machine. Scoped packages MUST pass --access public.
-#    This first version will NOT have provenance (provenance needs CI + OIDC).
-cd packages/<pkg> && npm publish --access public
+#    Pass --provenance=false if publishConfig.provenance is true (local npm publish
+#    cannot generate OIDC provenance and otherwise fails with EUSAGE).
+cd packages/<pkg> && npm publish --access public --provenance=false
 ```
 
 Now the package exists on npm → do the **trusted-publisher setup** below **once** →
@@ -75,7 +76,7 @@ jobs:
       - uses: pnpm/action-setup@<current-major>
       - uses: actions/setup-node@<current-major>
         with:
-          node-version: current            # track npm's current trusted-publishing runtime
+          node-version: lts/*              # LTS runtime + npm@latest below for OIDC trusted publishing
           check-latest: true
           cache: pnpm
           registry-url: https://registry.npmjs.org
@@ -98,9 +99,12 @@ jobs:
   create and approve pull requests"** enabled. New repos default to *read* with PR
   creation **off**, so the first CI run that tries to open a Version Packages PR
   fails with `403: GitHub Actions is not permitted to create or approve pull
-  requests`. Fix: enable the checkbox (or via API:
-  `gh api repos/{owner}/{repo}/actions/permissions/workflow -X PUT -F default_workflow_permissions=write -F can_approve_pull_request_reviews=true`),
-  then re-run the failed workflow.
+  requests`. Fix: keep default workflow permissions **read-only** and enable the
+  PR-creation checkbox (or via API:
+  `gh api repos/{owner}/{repo}/actions/permissions/workflow -X PUT -F default_workflow_permissions=read -F can_approve_pull_request_reviews=true`),
+  then re-run the failed workflow. Do **not** set
+  `default_workflow_permissions=write`, which grants write permissions to every
+  workflow in the repo that omits an explicit `permissions:` block.
 - **Do not** set `NODE_AUTH_TOKEN` / `NPM_TOKEN` on the publish step — npm falls
   back to token auth if it's present and OIDC won't engage. (A read-only token for
   an earlier private-dep `pnpm install` is fine, just not on publish.)
@@ -109,7 +113,9 @@ jobs:
 - Keep the `npm install -g npm@latest` line even when the selected Node runtime
   currently bundles a compatible npm; it prevents this skill from freezing an
   old trusted-publishing minimum.
-- Per-package `publishConfig: { "access": "public", "provenance": true }`.
+- Per-package `publishConfig: { "access": "public" }` (trusted publishing
+  attaches provenance automatically; omit `"provenance": true` or pass
+  `--provenance=false` during the one-time local bootstrap).
 
 ## Sources
 

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify repository invariants across all skills
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 -B scripts/verify.py . --base "origin/${{ github.base_ref }}"
+          else
+            python3 -B scripts/verify.py .
+          fi
+      - name: Run repository verifier tests
+        run: python3 -B -m unittest discover -s scripts -v
+      - name: Run skill script tests
+        run: |
+          for dir in skills/*/scripts; do
+            if [ -d "$dir" ]; then
+              python3 -B -m unittest discover -s "$dir" -v
+            fi
+          done

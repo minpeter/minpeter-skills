@@ -1,32 +1,31 @@
 ---
 name: minpeter-skills-maintainer
 description: >-
-  Maintains the minpeter/minpeter-skills repository — minpeter's collection of
-  Agent Skills in the open SKILL.md format. Use this when adding a new skill
-  there, editing or refining one, splitting an oversized SKILL.md into
-  references/, renaming or removing a skill, or fixing drift between SKILL.md
-  frontmatter, README.md's index table, and skills.sh.json groupings. Also use it
-  when the user says "add a skill", "update the skills repo", or "write a skill
-  for X". Covers the mandatory workflow (throwaway /tmp clone → branch → PR →
-  reinstall locally after merge; never edit a checkout in place, never commit to
-  main), `npx skills init`, frontmatter rules including the 1024-char description
-  limit, the three files that must stay in sync, and the pre-commit verification
-  pass. The repo is PUBLIC, so it enforces the no-secrets / no-PII rule: no
-  tokens, credentials, private hostnames, internal URLs, or machine-local paths.
+  Maintains the `minpeter/minpeter-skills` repository of Agent Skills in the
+  open `SKILL.md` format. Use when adding, editing, splitting, renaming, or
+  removing a skill in `minpeter/minpeter-skills`, updating `AGENTS.md`,
+  `scripts/verify.py`, or CI, or fixing drift between `SKILL.md` frontmatter,
+  `README.md`, and `skills.sh.json`. Triggers on "update the skills repo", "add
+  a skill to minpeter-skills", or reviewing a PR in this repo. Enforces public
+  secret/PII hygiene, frontmatter limits (<=1024 chars), and post-merge local
+  reinstalls. Do not use for skills outside `minpeter/minpeter-skills`.
   Authoring: references/authoring.md. Runbook: references/maintenance.md.
 license: MIT
 metadata:
   author: minpeter
+  verified_at: "2026-12-23"
 ---
 
 # Maintaining minpeter-skills
 
 This repo is a **skill collection**, not an app. There is no build or
-package.json, though `scripts/verify.py` (with `scripts/test_verify.py`) checks
-frontmatter, links, secret hygiene, and `tool-schema-design` invariants. The
-"product" is a set of Markdown files that other agents load, so correctness
-means: valid frontmatter, discoverable descriptions, and three files that agree
-with each other.
+package.json; `scripts/verify.py` (tested by `scripts/test_verify.py` and run in
+GitHub Actions CI) validates **every skill** in the repo: flat layout,
+frontmatter keys and limits, markdown links and orphans, `README.md` +
+`skills.sh.json` 3-way sync, secret/PII hygiene, and `tool-schema-design`
+invariants. The "product" is a set of Markdown files that other agents load, so
+correctness means: valid frontmatter, discoverable descriptions, and three files
+that agree with each other.
 
 **This repo is public.** Everything committed here is world-readable forever, and
 git history keeps it even after a later deletion. Treat every skill as a published
@@ -35,11 +34,15 @@ document — see §4.
 ## Repo shape
 
 ```
+.github/workflows/ci.yml        # offline stdlib CI (verify.py + unittests)
 AGENTS.md                       # short house rules (keep authoritative, keep short)
 README.md                       # install instructions + the skill index table
 skills.sh.json                  # skills.sh repo-page groupings
+scripts/verify.py               # repo-wide verifier (zero deps, stdlib only)
+scripts/test_verify.py          # verifier test suite
 skills/<kebab-name>/SKILL.md    # one skill (flat layout, filename UPPERCASE)
 skills/<kebab-name>/references/ # templates, deep-dives, checklists
+skills/<kebab-name>/scripts/    # optional stdlib helpers & tests (e.g. linters)
 ```
 
 **The invariant:** every skill directory has exactly one `SKILL.md`, and its
@@ -51,7 +54,9 @@ most common bug in this repo — check all three on every change.
 
 **Do not edit an existing local checkout of this repo in place, and never commit
 to `main`.** Every change — new skill, refinement, rename, removal — starts with
-a throwaway clone named after the skill being touched:
+a throwaway `/tmp` clone named after the skill being touched (a fresh git
+worktree branched directly from `origin/main` in a worktree-managed harness is
+an equivalent alternative):
 
 ```bash
 SKILL=<kebab-name>                      # the skill you're adding or updating
@@ -82,15 +87,18 @@ Do all the work below **inside `$WORK`**, then finish with a PR:
 
 ```bash
 SUBJECT="feat(skills): add $SKILL"      # use the subject for your KIND
-git add skills/$SKILL README.md skills.sh.json AGENTS.md
-git commit -m "$SUBJECT"
-git push -u origin HEAD                 # pushes the checked-out branch by name
-gh pr create --fill
+git add -A -- skills README.md skills.sh.json AGENTS.md scripts \
+  && git commit -m "$SUBJECT" \
+  && git push -u origin HEAD \
+  && gh pr create --fill
 ```
 
-Push `HEAD` rather than a re-derived `$KIND/$SKILL` so the pushed name always
-matches the branch you created — they differ for removals. Keep the PR title under
-~70 chars and put the detail (what the skill covers, what was verified) in the body.
+Use `git add -A -- skills ...` (not `git add skills/$SKILL ...`) and chain with
+`&&`: after a `git rm -r`, passing a deleted path to `git add` exits 128 and
+leaves `README.md` / `skills.sh.json` unstaged. Push `HEAD` rather than a
+re-derived `$KIND/$SKILL` so the pushed name always matches the branch you
+created — they differ for removals. Keep the PR title under ~70 chars and put
+the detail (what the skill covers, what was verified) in the body.
 
 Opening the PR is not the end. The merged version still has to be installed on
 this machine — see §6.
@@ -104,10 +112,13 @@ this machine — see §6.
    That writes `skills/<kebab-name>/SKILL.md` with valid frontmatter. Replace the
    placeholder body; keep the frontmatter keys.
 2. **Write the frontmatter.** Required: `name` (lowercase-hyphen, must equal the
-   directory name) and `description`. Optional and used here: `license: MIT`,
-   `metadata.author: minpeter`. The description is the *activation contract* —
-   it is the only text a cold agent sees before deciding to load the file, so
-   pack the triggers into it. See [`references/authoring.md`](references/authoring.md).
+   directory name) and `description`. Optional keys allowed across this repo are
+   documented in the canonical table in
+   [`references/authoring.md`](references/authoring.md) (`license`, `metadata`
+   with `author`/`version`/`verified_at`, `compatibility`, `allowed-tools`). The
+   description is the *activation contract* — it is the only text a cold agent
+   sees before deciding to load the file, so pack the triggers and any negative
+   scope (`Do not use for …`) into it.
 3. **Write the body.** Under ~500 lines. Front-load the decision the reader
    needs; push templates, long checklists, and rationale into
    `references/*.md` and link them with relative paths.
@@ -136,38 +147,34 @@ link, and both break silently.
 
 ## 3. Verify before committing
 
-```bash
-# frontmatter parses, name matches dir, and the CLI can enumerate every skill
-npx skills add . --list
+Run the repo verifier and test suites first — they are the single source of
+truth for frontmatter keys/lengths, flat layout, links/orphans, 3-way sync,
+`skills.sh.json` schema, pinned-version checks, and secret/PII hygiene:
 
-# no description exceeds the spec's 1024-char limit (see references/maintenance.md §3b)
-python3 - <<'EOF'
-import re, sys, pathlib
-bad = 0
-for p in sorted(pathlib.Path('skills').glob('*/SKILL.md')):
-    fm = p.read_text().split('---')[1]
-    m = re.search(r'^description: >-\n((?:  .*\n)+)', fm, re.M)
-    n = len(' '.join(l.strip() for l in m.group(1).strip().split('\n')))
-    print(f"{n:5d}  {'OVER' if n > 1024 else 'ok':4}  {p.parent.name}")
-    bad |= n > 1024
-sys.exit(bad)
-EOF
+```bash
+python3 -B scripts/verify.py . \
+  && python3 -B -m unittest discover -s scripts \
+  && python3 -B -m unittest discover -s skills/tool-schema-design/scripts
+
+# local CLI discovery sanity check (requires network on first npx run)
+npx skills add . --list
 ```
 
 Then confirm by hand:
 - [ ] `name` == directory name, lowercase-hyphen, `SKILL.md` uppercase
-- [ ] `description` names the triggers, in one YAML block scalar (`>-`), and is
-      **under 1024 characters** — aim for ≤ 950 so later edits have room
+- [ ] `description` names the triggers (and negative scope where adjacent
+      domains overlap), in one YAML block scalar (`>-`), and is **under 1024
+      characters** — aim for ≤ 950 so later edits have room
 - [ ] `SKILL.md` under ~500 lines; heavy detail in `references/`
 - [ ] every `references/` file is linked from `SKILL.md`, and every link resolves
 - [ ] README table row present and accurate
-- [ ] name present in exactly one `skills.sh.json` grouping (check with
-      `jq -r '.groupings[].skills[]' skills.sh.json`, not a bare grep — a plain
-      quoted-string grep also matches the JSON keys)
+- [ ] name present in exactly one `skills.sh.json` grouping (verified by
+      `scripts/verify.py` or `jq -r '.groupings[].skills[]' skills.sh.json`)
 - [ ] no absolute paths or machine-local paths anywhere in the skill
-- [ ] nothing secret or personal (§4) — run the scan before every commit
+- [ ] nothing secret or personal (§4) — `scripts/verify.py` scans every tracked
+      file line-by-line
 
-Full procedure, including the link-check and drift-check one-liners:
+Full procedure and troubleshooting one-liners:
 [`references/maintenance.md`](references/maintenance.md).
 
 ## 4. Never commit secrets or personal data
@@ -198,26 +205,27 @@ When a skill documents a real service, name only what is already public (the npm
 registry, `github.com`, a published package name). The test: *would this line be
 fine in a blog post?* If not, it does not belong in a skill.
 
-Scan before every commit (`$META` skips this skill, which necessarily spells out
-the shapes it forbids):
+`python3 -B scripts/verify.py .` scans the entire repo line-by-line (including
+`README.md`, `AGENTS.md`, `skills.sh.json`, `scripts/`, and this skill — only
+individual lines explicitly annotated with `verify:allow-pattern` are skipped)
+and reports `path:line` on any hit. For a quick ad-hoc grep over `skills/`:
 
 ```bash
-META="!**/minpeter-skills-maintainer/**"
+# credential shapes (modern OpenAI/Anthropic, GitHub classic + fine-grained, AWS, Google, Slack, npm, keys, Bearer)
+rg -n -i 'gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj-|ant-[A-Za-z0-9-]+-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]+|npm_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{20,}' skills/
 
-# credential shapes
-rg -n -i --glob "$META" 'gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|npm_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{20,}' skills/
-
-# emails that are not example.com, and machine-local paths
-rg -n --glob "$META" '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' skills/ | rg -v 'example\.(com|org)'
-rg -n -i --glob "$META" '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
+# emails (excluding example.com/.org) and machine-local paths
+rg -n '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' skills/ | rg -v '@example\.(com|org)\b'
+rg -n -i '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
 ```
 
-Each must come back empty. The path scan runs case-insensitively (`-i`) with one
-`[A-Za-z0-9]` class for all three bases, so a real path is caught however it was
-written — `/home/Alice`, `/users/admin`, `c:\users\bob` — while a documented
-placeholder passes, since `<` and `…` are not alphanumeric in any case. A guardrail
-that fires on its own examples gets ignored. Private-IP and internal-hostname
-patterns are in [`references/maintenance.md`](references/maintenance.md) §4b.
+The path scan runs case-insensitively (`-i`) with one `[A-Za-z0-9]` class for
+all three bases, so a real path is caught however it was written —
+`/home/Alice`, `/users/admin`, `c:\users\bob` <!-- verify:allow-pattern -->
+— while a documented placeholder passes, since `<` and `…` are not alphanumeric
+in any case. Private-IP and internal-hostname patterns are enforced by
+`scripts/verify.py` and documented in
+[`references/maintenance.md`](references/maintenance.md) §4b.
 
 **If a secret does land on `main`:** treat it as compromised and rotate it
 immediately. Removing the line in a follow-up commit is not enough — the value
@@ -276,11 +284,11 @@ when a reinstall looks like it did nothing:
   then the reasoning. Mark hard rules as hard rules and list what to flag in
   review. Avoid hedging — a skill that says "consider maybe" gives the reading
   agent nothing to act on.
-- **No stale versions.** Never bake `pkg@1.2.3` into prescriptive commands or
-  generic prose; instruct the agent to resolve `@latest` at execution time.
-  Same for GitHub Action majors. *Exception*: dated evidence ledgers inside a
-  `references/provider-matrix.md` file may record the exact SDK/engine versions
-  and commits inspected on `verified_at`.
+- **No stale versions.** Never bake `pkg@1.2.3` <!-- verify:allow-pattern -->
+  into prescriptive commands or generic prose; instruct the agent to resolve
+  `@latest` at execution time. Same for GitHub Action majors. *Exception*: dated
+  evidence ledgers inside a `references/provider-matrix.md` file may record the
+  exact SDK/engine versions and commits inspected on `verified_at`.
 - **AGENTS.md is the summary, not the manual.** If a rule needs more than two
   lines, it belongs in this skill; keep `AGENTS.md` a pointer-length digest and
   update it when an invariant changes.

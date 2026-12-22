@@ -36,9 +36,9 @@ hermes -t memory -z "Answer from memory. Has <symptom> happened before on
 ## Consult — cross-repo convention
 
 ```bash
-cd <repo> && hermes -z "In my other projects, how do I usually handle <concern>
-(<e.g. release tagging, env var loading>)? Name the pattern and one repo that
-uses it. Don't modify anything. Max 3 bullets."
+hermes --in <repo> -t memory -z "In my other projects, how do I usually handle
+<concern> (e.g. release tagging, env var loading)? Name the pattern and one repo
+that uses it. Answer from memory; do not modify anything. Max 3 bullets."
 ```
 
 ## Consult — deploy / recovery procedure
@@ -57,10 +57,12 @@ hermes -t memory -z "Remember this infra change: <what changed>, on <host>.
 confirm in one line."
 ```
 
-Then verify the write:
+Then verify the write (check `hermes profile list` and `$HERMES_HOME` first if
+using a named profile — see [`cli.md`](cli.md)):
 
 ```bash
-rg -n '<distinctive-token>' ~/.hermes/memories/MEMORY.md   # default profile; see cli.md for others
+MEM_DIR="${HERMES_HOME:-$HOME/.hermes}/memories"
+rg -n '<distinctive-token>' "$MEM_DIR/MEMORY.md"
 ```
 
 ## Teach — footgun
@@ -80,11 +82,15 @@ line."
 
 ## Review — diff
 
-```bash
-cd <repo> && hermes -z "Review this diff for problems. Tag each finding
-High/Medium/Low with file:line. Be brief, max 3 bullets. Don't modify anything.
+Pipe scoped diffs via `--query-file -` and restrict tools with `-t memory` so
+untrusted diff contents cannot hit `ARG_MAX`, shell-expand, or trigger
+`terminal`/`file` tools under auto-bypassed approvals:
 
-$(git diff -- <paths>)"
+```bash
+{
+  printf 'Review this diff for problems. Tag each finding High/Medium/Low with file:line. Be brief, max 3 bullets. Do not modify anything.\n\n'
+  git -C <repo> diff -- <paths>
+} | hermes chat --oneshot -Q --in <repo> -t memory --query-file -
 ```
 
 Scope the diff with `-- <paths>`. A whole-repo diff buries the signal and burns
@@ -93,18 +99,18 @@ context.
 ## Review — plan, before implementing
 
 ```bash
-cd <repo> && hermes -z "I plan to <approach> in order to <goal>. Given what you
-know about my setup, what breaks or what am I missing? Max 3 bullets, most
-important first. Don't modify anything."
+hermes --in <repo> -t memory -z "I plan to <approach> in order to <goal>. Given
+what you know about my setup, what breaks or what am I missing? Max 3 bullets,
+most important first. Do not modify anything."
 ```
 
 ## Review — ops runbook
 
 ```bash
-hermes -z "Here's a recovery procedure I wrote. Check the ordering and the
-verification steps against what you know. Max 3 bullets.
-
-$(cat <runbook.md>)"
+{
+  printf 'Here is a recovery procedure I wrote. Check the ordering and verification steps against what you know. Max 3 bullets. Do not modify anything.\n\n'
+  cat <runbook.md>
+} | hermes chat --oneshot -Q -t memory --query-file -
 ```
 
 ## Anti-patterns
@@ -112,7 +118,8 @@ $(cat <runbook.md>)"
 | Don't | Do |
 |---|---|
 | `hermes -z "tell me about my setup"` | name the service and the decision you are making |
-| `hermes -z "$(git diff)"` on a huge diff | scope with `-- <paths>` |
+| `hermes -z "$(git diff)"` on a huge diff | scope with `git diff -- <paths>` and pipe into `--query-file -` |
+| reviewing untrusted diffs/docs without `-t memory` | restrict toolsets (`-t memory`) instead of relying only on prompt text |
 | three questions in one prompt | one run per question, each self-contained |
 | no output-shape constraint | "max 3 bullets", "one line", "ordered steps" |
 | `hermes -z "fix the routing on <host>"` | ask what to change; you do the change |

@@ -5,17 +5,30 @@
 ```yaml
 ---
 name: kebab-case-name          # required; == directory name
-description: >-               # required; the activation contract
-  What it is. When to use it: <trigger>, <trigger>, <trigger>.
+description: >-               # required; the activation contract (<=1024 chars, aim <=950)
+  What it is. Use when <trigger>, <trigger>. Do not use for <adjacent non-scope>.
   Where the detail lives: references/<file>.md.
 license: MIT                  # optional; MIT across this repo
+compatibility: >-             # optional; harness/environment requirements or fallbacks
+  Optional environment constraints.
+allowed-tools: ...            # optional; Agent Skills spec tool allowlist
 metadata:
-  author: minpeter            # optional
+  author: minpeter            # optional; keep on every skill here
+  version: "1.0"              # optional
+  verified_at: "YYYY-MM-DD"   # optional; recommended when citing live CLI/SDK behavior
 ---
 ```
 
-Only `name` and `description` are required by the format. Keep `license` and
-`metadata.author` on every skill here for consistency.
+Allowed top-level frontmatter keys (enforced by `scripts/verify.py`):
+
+| Key | Required | Notes |
+|---|---|---|
+| `name` | Yes | Lowercase letters, digits, hyphens; must equal directory name. |
+| `description` | Yes | Folded YAML block scalar (`>-`), ≤1024 chars (aim ≤950). |
+| `license` | No | Keep `MIT` across this repo. |
+| `compatibility` | No | Document harness/runtime prerequisites when a skill is environment-specific. |
+| `allowed-tools` | No | Standard Agent Skills field when restricting tools. |
+| `metadata` | No | Keep `author: minpeter`; optionally `version`, `verified_at`. |
 
 `name` rules: lowercase letters, digits, hyphens. No spaces, no underscores, no
 uppercase. It must match the containing directory exactly, because agents and the
@@ -32,12 +45,12 @@ harnesses enforce it — `pi` prints a `[Skill conflicts] … description exceed
 1024 characters` warning on every start (it still loads the skill, but other
 harnesses may truncate). YAML folding does not help: a `>-` block scalar is
 joined into one line, so what counts is the joined length, not the line count.
-Aim for **≤ 950** so a later edit does not push it over. Check with the script in
-SKILL.md §3.
+Aim for **≤ 950** so a later edit does not push it over. Check with
+`python3 -B scripts/verify.py .` (see [SKILL.md §3](../SKILL.md)).
 
 When you hit the ceiling, cut in this order: adjective and hedge words, then
-restated triggers, then the least distinctive keywords. Keep the `references/`
-map and the strongest trigger phrases — those are what earn the activation.
+restated triggers, then the least distinctive keywords. Keep the strongest
+trigger phrases, negative boundaries, and (when present) the `references/` map.
 
 Include, in roughly this order:
 
@@ -45,10 +58,13 @@ Include, in roughly this order:
 2. **Concrete triggers.** The literal situations and phrasings that should
    activate it: "scaffolding a new TS library", "reviewing an existing
    package.json", "the user says add a skill".
-3. **Distinctive keywords** a user is likely to type: tool names, file names,
+3. **Negative scope (`Do not use for …`)** whenever adjacent domains overlap
+   (e.g., library vs app repos, MCP tool schemas vs REST OpenAPI specs), so the
+   skill does not false-trigger.
+4. **Distinctive keywords** a user is likely to type: tool names, file names,
    command names, error strings. These do the retrieval work.
-4. **A map of `references/`**, so the agent knows what it can fetch next without
-   reading the body first.
+5. **A map of `references/`** (recommended when the skill has reference files),
+   so the agent knows what it can fetch next without reading the body first.
 
 Anti-patterns:
 - Topic-only descriptions ("Guidance about TypeScript packaging") — no triggers,
@@ -131,4 +147,4 @@ Name real services only when they are already public and relevant — the npm
 registry, `github.com`, a published package. The check before committing: *would
 this line be fine in a blog post?*
 
-See SKILL.md §4 for the full no-secrets rule and the pre-commit scan.
+See [SKILL.md §4](../SKILL.md) for the full no-secrets rule and the pre-commit scan.

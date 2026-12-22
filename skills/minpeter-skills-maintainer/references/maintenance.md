@@ -68,17 +68,20 @@ done
 
 ## 3. Check links and orphans
 
+`python3 -B scripts/verify.py .` validates all markdown link targets
+(`references/*.md`, `scripts/*`, and `#anchor` links) and orphan files across
+every skill. If you want a standalone quick check, match **markdown link
+targets** (not prose mentions):
+
 ```bash
-# links from SKILL.md into references/ that don't exist
-# (strip trailing prose punctuation before testing the path)
-rg -o 'references/[A-Za-z0-9._-]+' skills/*/SKILL.md | while IFS=: read -r f link; do
-  link=${link%.}
+# markdown link targets from SKILL.md into references/ that don't exist
+rg -o '\]\((references/[^)#]+\.md)(?:#[^)]+)?\)' -r '$1' skills/*/SKILL.md | while IFS=: read -r f link; do
   [ -f "$(dirname "$f")/$link" ] || echo "BROKEN: $f -> $link"
 done
 
-# reference files that nothing links to
-for f in skills/*/references/*; do
-  rg -q "$(basename "$f")" "$(dirname "$(dirname "$f")")/SKILL.md" || echo "ORPHAN: $f"
+# reference files that nothing links to (literal fixed-string match)
+for f in skills/*/references/*.md; do
+  rg -F -q "references/$(basename "$f")" "$(dirname "$(dirname "$f")")/SKILL.md" || echo "ORPHAN: $f"
 done
 ```
 
@@ -127,9 +130,10 @@ META="!**/minpeter-skills-maintainer/**"
 rg -n -i --glob "$META" '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
 rg -n --glob "$META" --glob '!**/provider-matrix.md' '@[0-9]+\.[0-9]+\.[0-9]+' skills/
 
-# repository verifier & unit tests
+# repository verifier & all unit test suites (single source of truth)
 python3 -B scripts/verify.py .
 python3 -B -m unittest discover -s scripts
+python3 -B -m unittest discover -s skills/tool-schema-design/scripts
 ```
 
 `find ... ! -name` is used instead of `ls skills/*/skill.md` because the glob
@@ -139,38 +143,35 @@ the bad case entirely on a case-insensitive filesystem.
 ## 4b. Scan for secrets and personal data
 
 The repo is public and history is permanent, so this runs before every commit
-(SKILL.md §4 has the full rule and the placeholder conventions):
+([SKILL.md §4](../SKILL.md) has the full rule and placeholder conventions).
+`python3 -B scripts/verify.py .` enforces all patterns below across every
+tracked file (reporting `path:line`, skipping only individual lines annotated
+with `verify:allow-pattern`). For manual spot-checks:
 
 ```bash
-# This skill spells out the shapes it forbids, so exclude it or every scan
-# below reports its own documentation.
-META="!**/minpeter-skills-maintainer/**"
-
 # credential shapes — must print nothing
-rg -n -i --glob "$META" 'gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|npm_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{20,}' skills/
+rg -n -i 'gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj-|ant-[A-Za-z0-9-]+-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]+|npm_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{20,}' skills/
 
 # real emails (example.com/.org are the allowed placeholders)
-rg -n --glob "$META" '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' skills/ | rg -v 'example\.(com|org)'
+rg -n '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' skills/ | rg -v '@example\.(com|org)\b'
 
-# machine-local paths, private IPs, connection strings and internal hostnames
-rg -n -i --glob "$META" '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
-rg -n --glob "$META" '\b(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+\b' skills/
-rg -n -i --glob "$META" '(postgres|mysql|mongodb|redis)://|\.internal\b|\.corp\b|\.local\b' skills/
+# machine-local paths, 4-octet private IPs, connection strings and internal hostnames
+rg -n -i '/home/[A-Za-z0-9]|/Users/[A-Za-z0-9]|C:\\Users\\[A-Za-z0-9]' skills/
+rg -n '\b(?:10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]+|172\.(?:1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+)\b' skills/
+rg -n -i '(postgres|mysql|mongodb|redis)://|\.(?:internal|corp|local)\b' skills/
 ```
 
-All five must come back empty. Two details make that achievable:
+Two details keep the scan accurate without blind spots:
 
 - The path scan runs case-insensitively (`-i`) with one `[A-Za-z0-9]` class for
   all three bases, so a real path is caught however it was written —
-  `/home/Alice`, `/users/admin`, `c:\users\bob` (NTFS and APFS are
-  case-insensitive, so lowercase variants show up in real transcripts). A
-  documented placeholder still passes: `<` and `…` are not alphanumeric in any
-  case, so `/home/<user>/…` and `C:\Users\…` do not trip it.
-- `$META` excludes this skill, which necessarily contains the literal patterns it
-  forbids. Without it the scans flag their own source and get ignored — a
-  guardrail that always fires is a guardrail nobody reads.
-
-When auditing **only** this skill, read it instead of grepping it.
+  `/home/Alice`, `/users/admin`, `c:\users\bob` <!-- verify:allow-pattern -->
+  (NTFS and APFS are case-insensitive, so lowercase variants show up in real
+  transcripts). A documented placeholder still passes: `<` and `…` are not
+  alphanumeric in any case, so `/home/<user>/…` and `C:\Users\…` do not trip it.
+- Do **not** exclude whole maintainer files from secret scanning; `verify.py`
+  scans them too and skips only individual pattern-example lines tagged with
+  `verify:allow-pattern`.
 
 A hit elsewhere is not automatically a leak — read it and decide — but it is always
 worth a look before the commit lands.
@@ -188,14 +189,14 @@ case $KIND in
   chore) SUBJECT="chore(skills): <rename|remove> $SKILL" ;;
 esac
 
-# Fill in the <…> placeholders, then let this guard prove you did.
-case $SUBJECT in
-  *"<"*) echo "refusing: unfilled placeholder in subject: $SUBJECT" >&2; return 1 2>/dev/null || exit 1 ;;
-esac
-
-git add skills/$SKILL README.md skills.sh.json AGENTS.md
-git commit -m "$SUBJECT"
-git push -u origin HEAD          # pushes the branch you are on, whatever it is named
+# Fill in the <…> placeholders, then let this guard abort before committing.
+(
+  case $SUBJECT in
+    *"<"*) echo "refusing: unfilled placeholder in subject: $SUBJECT" >&2; exit 1 ;;
+  esac
+) && git add -A -- skills README.md skills.sh.json AGENTS.md scripts \
+  && git commit -m "$SUBJECT" \
+  && git push -u origin HEAD          # pushes the branch you are on, whatever it is named
 
 gh pr create \
   --title "$SUBJECT" \
@@ -265,7 +266,7 @@ npx skills update -g "$SKILL"
 
 # 3. verify the machine has the merged content (read the installed files)
 rg -n '^name:' "$HOME/.agents/skills/$SKILL/SKILL.md"
-ls "$HOME/.agents/skills/$SKILL/references/"
+[ -d "$HOME/.agents/skills/$SKILL/references" ] && ls "$HOME/.agents/skills/$SKILL/references/"
 diff -r "$HOME/.agents/skills/$SKILL" "skills/$SKILL" && echo "install matches main"
 
 # 4. drop the scratch clone

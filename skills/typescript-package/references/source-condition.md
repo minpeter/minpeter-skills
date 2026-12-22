@@ -52,7 +52,7 @@ override. Only choose `publishConfig.exports` if you commit to pnpm-only publish
 
 1. **Nothing inherits `customConditions` from tsconfig.** You must wire each tool
    separately:
-   - tsx: `tsx --conditions @minpeter/source` (tsx issue #574 — it does *not* read
+   - tsx: `tsx --conditions=@minpeter/source` (tsx issue #574 — it does *not* read
      tsconfig). Forget it → silently resolves to `dist` or errors.
    - Vitest/Vite: `resolve: { conditions: ["@minpeter/source"] }`. Forget it →
      tests run against stale `dist`.
@@ -62,12 +62,12 @@ override. Only choose `publishConfig.exports` if you commit to pnpm-only publish
 2. **TypeScript does NOT error when the `src` file is missing — it silently falls
    back.** There is no `strictCustomConditions` (TS #61363 was closed *not
    planned*). A renamed/deleted source file fails **silently at type-check** and
-   only surfaces at runtime/test. This is the genuine unresolved 2026 risk —
+   only surfaces at runtime/test. This is the main unresolved upstream risk —
    treat it as the headline caveat.
 3. **The build must not see the condition.** If tsdown's `.d.ts` generation
    inherits `customConditions`, declarations resolve sibling deps to `.ts` →
-   broken/incomplete `dist`. Keep `tsconfig.build.json` free of the condition (the
-   template does this).
+   broken/incomplete `dist`. Wire `tsconfig: "../../tsconfig.build.json"` in
+   `tsdown.config.ts` and keep `customConditions: []` in `tsconfig.build.json`.
 4. **Condition leakage.** The `@minpeter/source` key ships in the published
    `package.json`. Harmless *because it's namespaced* (no external consumer sets
    it) — but never use a bare `source` (collision risk). Real-world rollout
@@ -81,14 +81,14 @@ override. Only choose `publishConfig.exports` if you commit to pnpm-only publish
 ## The guardrail: `attw --pack` in CI
 
 Run **`@arethetypeswrong/cli`** (`attw --pack .`) on every publishable package in
-CI. Note the *correct* reason (per the adversarial review): attw inspects the
-packed tarball **as an external consumer** — it never sets `@minpeter/source`, so
-it doesn't literally "detect the leaked condition." What it *does* prove is that
-the **`dist` resolution external consumers actually get** is correct (types
-resolve, ESM/CJS match, no masquerading). That indirectly catches a source leak
-(shipping `.ts` with no `dist` fails resolution) and catches the dual-publish
-mistakes that matter more in practice. Keep it; just don't over-index on the
-specific `FallbackCondition` error name.
+CI. Be clear on what it proves: `attw` inspects the packed tarball **as an
+external consumer** — it never sets `@minpeter/source`, so it doesn't literally
+"detect the leaked condition." What it *does* prove is that the **`dist`
+resolution external consumers actually get** is correct (types resolve, ESM/CJS
+match, no masquerading). That indirectly catches a source leak (shipping `.ts`
+with no `dist` fails resolution) and catches the dual-publish mistakes that
+matter more in practice. Keep it; just don't over-index on the specific
+`FallbackCondition` error name.
 
 ## Exports ordering (attw-safe)
 

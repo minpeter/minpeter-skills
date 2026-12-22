@@ -1,22 +1,20 @@
 ---
 name: hermes-agent-consult
 description: >-
-  Consult the local `hermes` agent as the long-term-memory oracle for minpeter's
-  machines, from inside another coding agent (pi, codex, senpi, Kiro, Claude
-  Code). Use it whenever a task needs context the repo does not contain —
-  infrastructure layout, hostnames/ports/routing, why a past decision was made,
-  prior incidents, cross-repo conventions, deploy/ops procedure — and the
-  instinct is to ask the user: run `hermes -z "<query>"` FIRST, then ask the user
-  only what hermes could not answer. Also use it after an infra change or a
-  long-lived decision, to write that fact back into hermes memory (`-t memory`),
-  and for a second-opinion review of a diff or plan from an agent that has the
-  operational history. Covers query construction, why a failed run can still look
-  like an answer (`--usage-file`), auto-approved tools, and what must never be
-  sent to a hosted model. Query templates: references/queries.md. CLI flags,
-  memory layout, troubleshooting: references/cli.md.
+  Consult the local `hermes` agent as minpeter's long-term-memory oracle when
+  the `hermes` CLI is installed. Use before asking the user whenever a task
+  needs outside-repo context — infrastructure layout, hosts/ports/routes, past
+  decisions, prior incidents, cross-repo conventions, or deploy/ops procedures.
+  Also use after an infra change or lasting decision to write facts back
+  (`-t memory`), and for read-only second-opinion reviews of scoped diffs or
+  plans. Covers query construction, `--usage-file` failure checks, toolset
+  scoping, and secret hygiene. Do not use for questions answerable from the
+  current repo or to execute mutating system changes. Templates:
+  references/queries.md. CLI flags and troubleshooting: references/cli.md.
 license: MIT
 metadata:
   author: minpeter
+  verified_at: "2026-12-23"
 ---
 
 # Consulting the hermes agent
@@ -34,9 +32,9 @@ missing, fall back to asking the user and say why.
 
 | Move | When | Command |
 |---|---|---|
-| **Consult** | You need context the repo does not contain, and you were about to ask the user | `hermes -z "<question>"` |
+| **Consult** | You need context the repo does not contain, and you were about to ask the user | `hermes -t memory -z "<question>"` |
 | **Teach** | You changed infra, or learned something with a long shelf life | `hermes -t memory -z "Remember: <fact>"` |
-| **Review** | Non-trivial diff, plan, or ops procedure before you hand it over | `hermes -z "Review this: … <diff>"` |
+| **Review** | Non-trivial scoped diff, plan, or ops procedure before you hand it over | `git diff -- <paths> \| hermes chat --oneshot -Q -t memory --query-file -` |
 
 `-z` is one-shot: it prints only the final response text to stdout, no banner,
 no spinner, no session id. It is built for exactly this kind of scripted use.
@@ -137,17 +135,24 @@ sticky: a wrong entry keeps misleading agents until someone notices.
 ## 4. Use it as a reviewer
 
 hermes is the only reviewer available that knows the operational history, which
-makes it worth a pass on infra changes, migrations, and ops runbooks:
+makes it worth a pass on infra changes, migrations, and ops runbooks. Pass
+scoped diffs over stdin via `hermes chat --oneshot -Q --query-file -` (avoids
+`ARG_MAX` and shell expansion), and restrict tools with `-t memory` so
+untrusted diff text cannot invoke `terminal` or `file` tools under auto-bypassed
+approvals:
 
 ```bash
-cd <repo> && hermes -z "Review this diff for problems. Be brief, max 3 bullets.
-
-$(git diff)"
+{
+  printf 'Review this diff for problems against operational history. Tag High/Medium/Low with file:line. Max 3 bullets. Do not modify anything.\n\n'
+  git -C <repo> diff -- <paths>
+} | hermes chat --oneshot -Q --in <repo> -t memory --query-file -
 ```
 
 Ask for severity-tagged bullets and a hard cap. Treat the output as one opinion:
 confirm each finding against the code before acting, and drop the ones that do
-not hold. Do not paste unbounded diffs — scope to the files that matter.
+not hold. Do not paste unbounded diffs — scope to the files that matter, and
+never rely solely on prompt prose ("don't modify anything") when reviewing
+untrusted text without `-t memory`.
 
 ## 5. Failure can look like an answer
 
@@ -156,11 +161,15 @@ HTTP 400) print the error text to **stdout** and still exit **0**, so a naive
 `if hermes -z …; then` treats a failure as an answer. Others do exit nonzero.
 Neither signal alone is sufficient.
 
-When the result gates a decision, check the exit status **and** a usage report:
+When the result gates a decision, check the exit status **and** a per-run usage
+report (always use `mktemp` — a fixed `/tmp/hermes-usage.json` races across
+parallel agents and causes false positives if a preflight error leaves a stale
+report behind):
 
 ```bash
-hermes --usage-file /tmp/hermes-usage.json -z "<query>"   # nonzero → failed, maybe before any inference
-jq '.completed, .failed' /tmp/hermes-usage.json           # want true, false
+u=$(mktemp) && trap 'rm -f "$u"' EXIT
+hermes -t memory --usage-file "$u" -z "<query>" \
+  && jq -e '.completed == true and .failed == false' "$u" >/dev/null
 ```
 
 Preflight errors (malformed flags, an invalid `-t` name) exit nonzero and write
@@ -173,8 +182,9 @@ Other operational notes:
 - **Budget the latency.** A memory-only lookup is seconds; a query that triggers
   tool use is much longer. Give long consults a `timeout` so you never hang.
 - **Every `-z` run creates a session.** Fine occasionally; if you scripted a
-  batch of probes, clean up with `hermes sessions list` / `hermes sessions
-  delete <id>`.
+  batch of probes, clean up non-interactively with `hermes sessions list` /
+  `hermes sessions delete <id> -y` (always pass `-y` so it does not prompt on a
+  non-TTY).
 - **One question per run.** Multi-part queries come back as blended prose that is
   hard to act on.
 
