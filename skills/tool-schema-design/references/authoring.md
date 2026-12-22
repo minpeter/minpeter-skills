@@ -116,9 +116,12 @@ Core rules:
   field) — never unscaled floating-point `number` when exactness matters.
 - **Large binaries and multimodal media**: avoid passing raw base64 blobs
   inside JSON tool arguments (bloats context and trips host compaction budgets
-  like `C34`). Accept opaque handles (`ref://<sha256>` from an upload endpoint),
-  validated `https://` URLs, or MCP `ResourceLink` / `ImageContent` references,
-  and enforce strict size caps in the runtime validator.
+  like `C34`). For single-tenant/local workflows, accept content-addressed
+  handles (`ref://<sha256>` from a documented upload endpoint with bounded TTL)
+  or validated `https://` URLs / MCP `ResourceLink` / `ImageContent`. For
+  multi-tenant servers, mint opaque caller-scoped handles and re-authorize on
+  every call (`C37`, never expose guessable cross-tenant hashes). Enforce strict
+  size caps in the runtime validator.
 - **Non-JSON (freeform / CFG) tools**: when arguments are raw code, SQL, or a
   DSL where JSON escaping hurts accuracy, consider a provider's custom/freeform
   tool constrained by a Lark or regex grammar (e.g., OpenAI `custom` tools).
@@ -166,23 +169,33 @@ Compiled OpenAI strict wire schema (both `type` **and** `enum` include `null` on
 
 ### 2. Discriminated union (`oneOf` + `const`) → Anthropic strict (`C38`)
 
+Keep the tool root as an object (Invariant 2 / `C14`) and place the
+discriminated union under a named property (`source`):
+
 ```json
 {
   "wireSchema": {
-    "anyOf": [
-      {
-        "type": "object",
-        "properties": { "kind": { "const": "url" }, "url": { "type": "string" } },
-        "required": ["kind", "url"],
-        "additionalProperties": false
-      },
-      {
-        "type": "object",
-        "properties": { "kind": { "const": "ref" }, "ref_id": { "type": "string" } },
-        "required": ["kind", "ref_id"],
-        "additionalProperties": false
+    "type": "object",
+    "properties": {
+      "source": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": { "kind": { "const": "url" }, "url": { "type": "string" } },
+            "required": ["kind", "url"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "const": "ref" }, "ref_id": { "type": "string" } },
+            "required": ["kind", "ref_id"],
+            "additionalProperties": false
+          }
+        ]
       }
-    ]
+    },
+    "required": ["source"],
+    "additionalProperties": false
   },
   "diagnostics": [
     {
@@ -200,10 +213,14 @@ Compiled OpenAI strict wire schema (both `type` **and** `enum` include `null` on
 
 ### 3. MCP `structuredContent` + compact `TextContent` (No audit echo)
 
+Every field that can be `null` at runtime (for example `url` if upstream media
+resolution fails) must be declared nullable (`["string", "null"]`) in
+`outputSchema` so strict MCP SDK validators never reject valid responses:
+
 ```json
 {
   "content": [
-    { "type": "text", "text": "Created crop mediaId=493a403f (bounds 0.1..0.9)." }
+    { "type": "text", "text": "Created crop mediaId=493a403f (top=0.1, left=0.15, bottom=0.9, right=0.85)." }
   ],
   "structuredContent": {
     "mediaId": "493a403f-eb2d-4bad-bd20-a1d5a4fbf4b4",
@@ -273,7 +290,8 @@ A model-visible execution error should be structured and actionable:
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "window_start must be earlier than window_end.",
-    "retryable": true,
+    "retryable": false,
+    "fixable": true,
     "retry_hint": "Swap the timestamps or ask the user for a corrected range."
   }
 }
@@ -281,11 +299,13 @@ A model-visible execution error should be structured and actionable:
 
 Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
 `AUTH_SCOPE_DENIED`, `RATE_LIMITED`, `CONFLICT`, `UPSTREAM_TIMEOUT`,
-`UPSTREAM_UNAVAILABLE`.
+`UPSTREAM_UNAVAILABLE`, `INTERNAL_ERROR`.
 
-- `retryable` means an automated retry is safe after following the hint — never
-  set it merely because the model could try again, and never mark transient
-  backend/timeout failures as non-retryable `INTERNAL_ERROR`.
+- Distinguish **`retryable`** (transient backend/rate-limit failure where
+  re-sending the *same* idempotent arguments after backoff is safe) from
+  **`fixable`** (caller/input error such as `VALIDATION_ERROR` where the model
+  must change arguments per `retry_hint` rather than blind-retrying). Never mark
+  transient backend/timeout failures as non-retryable `INTERNAL_ERROR`.
 - For validation and prerequisite failures, enumerate allowed values,
   did-you-mean parameter suggestions, or the exact recovery command (never just
   "field is required", which triggers blind guessing loops).
@@ -296,8 +316,11 @@ Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
 
 - **Deterministic catalog linter**: run [`../scripts/lint_tool_schemas.py`](../scripts/lint_tool_schemas.py)
   in CI against exported `tools/list` or tool-definition JSON to enforce C01,
-  C06, C19, C33, C34 (Codex 5,000B compaction budget), and C35 (catalog budget
-  and canonical serialization) without external dependencies.
+  C04, C06, C19, C30 (ANSI/bidi control chars), C33, C34 (Codex 5,000B
+  compaction budget), and C35 (catalog + `instructions` budget and
+  `--check-canonical` ordering) without external dependencies. Pass
+  `--samples <file.json>` to validate recorded runtime responses against each
+  tool's `outputSchema`.
 - **Golden wire-schema snapshots**: compile every tool against every target
   profile and diff byte-identical snapshots in CI (`C31` in
   [`conformance.md`](conformance.md)).

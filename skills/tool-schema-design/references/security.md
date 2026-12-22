@@ -43,7 +43,8 @@ Text sanitization or filtering alone cannot establish safety:
 
 Even a trusted, read-only tool (web fetch, issue tracker, email reader, OCR)
 can return attacker-controlled text containing instructions that attempt to
-trigger follow-up mutations or data exfiltration.
+trigger follow-up mutations or data exfiltration (`C40` in
+[`conformance.md`](conformance.md)).
 
 - Separate untrusted returned content from control metadata using typed
   `structuredContent` fields and explicit provenance labels rather than raw

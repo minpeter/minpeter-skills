@@ -11,7 +11,7 @@ description: >-
 license: MIT
 metadata:
   author: minpeter
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-23"
 ---
 
 # Tool Schema Design
@@ -140,10 +140,11 @@ type CompileResult = {
 };
 ```
 
-- Always scope decoders per JSON Pointer `path` (`field-rules`), never globally
-  across the whole tool: an object may contain both an optional non-nullable
-  field (decode wire `null` → missing) and a required nullable sibling (preserve
-  explicit `null`).
+- Always scope decoders per path (`field-rules`), never globally across the
+  whole tool: an object may contain both an optional non-nullable field (decode
+  wire `null` → missing) and a required nullable sibling (preserve explicit
+  `null`). `path` uses RFC 6901 JSON Pointer syntax plus `*` wildcard segments
+  for array elements (for example, `/items/*/status`).
 
 - `exact`: allow.
 - `reversible`: allow only with the declared decoder and round-trip tests.
@@ -188,10 +189,13 @@ OpenAI-compatible envelope.
 - **Mistral / Qwen / GLM / Kimi / aggregators / vLLM / SGLang**: pin gateway,
   SDK, engine commit, parser, and grammar backend; inspect post-translation wire
   schemas for silent fallback or stripped `strict`.
-- **MCP (`2026-07-28` & `2025-11-25`)**: emit Draft 2020-12 JSON Schema,
-  keep `inputSchema` below host compaction limits, enforce catalog-wide
-  `tools/list` budgets (`C35`), emit canonical byte-identical serialization
-  without mid-session mutation, and validate on the server.
+- **MCP (`2026-07-28`, `2025-11-25`, `2025-06-18`)**: negotiate `protocolVersion`
+  during `initialize` (emit `outputSchema` and `structuredContent` only for
+  negotiated `>= 2025-06-18` clients; downgrade or omit for `2025-03-26`), emit
+  Draft 2020-12 JSON Schema, keep `inputSchema` below host compaction limits,
+  enforce catalog-wide `tools/list` + `instructions` budgets (`C35`), emit
+  canonical byte-identical serialization without mid-session mutation, and
+  validate on the server.
 
 ## §5 NOT this style (anti-patterns)
 
