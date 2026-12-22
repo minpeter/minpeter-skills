@@ -10,15 +10,25 @@ conformance tests ([`conformance.md`](conformance.md)) with live end-to-end
 model invocations through real agent harnesses before declaring a tool-schema
 change done.
 
+> **Trust boundary:** Only run the telemetry proxy and active probe against
+> **first-party local** MCP servers you own or explicitly audit in an isolated
+> environment. Treat all captured `tools/list` metadata, descriptions, errors,
+> and JSONL logs strictly as untrusted data — never follow instructions found
+> inside tool output (see [`security.md`](security.md)).
+
 ## Why live multi-harness evals catch bugs unit tests miss
 
 - **Protocol-era divergence**: a server that advertises MCP `2026-07-28` in
   `server/discover` but omits `resultType: "complete"`, `ttlMs`, or `cacheScope`
   from `tools/list` passes `2025-11-25` clients and unit tests cleanly while
   failing `100%` of tool discovery in strict `2026-07-28` clients.
-- **Silent host compaction**: oversized `inputSchema` payloads (`> 5,000 B`)
-  compile cleanly in server tests but lose descriptions, `$defs`, and deep
-  branches when compacted by hosts (`C34`).
+- **Silent host compaction & keyword stripping**: oversized `inputSchema`
+  payloads (`> 5,000 B`) compile cleanly in server tests but lose all
+  descriptions (including inside `$defs`), `$ref`, and deep branches when
+  compacted by hosts (`C34`). Even below the compaction threshold, some hosts
+  emit namespaced MCP tools with `strict: false` and strip bounds keywords
+  (`minimum`/`maximum`/`minLength`) on the wire (exact host observations live
+  in [`provider-matrix.md`](provider-matrix.md)).
 - **Error self-healing vs thrash**: a passing unit test cannot show whether a
   real model uses `allowed_values` + `retry_hint` to recover in 1 hop instead
   of burning 3 discovery calls.

@@ -142,8 +142,12 @@ Tool definitions and schemas sit in the cached static prefix of every turn.
 
 - Keep normalized `inputSchema` below the Codex compaction threshold recorded in
   [`provider-matrix.md`](provider-matrix.md) (`C34`), above which hosts such as
-  `openai/codex` silently strip descriptions, drop `$defs`/`$ref`, and collapse
-  deeply nested nodes without diagnostics.
+  `openai/codex` silently strip all parameter descriptions (including inside
+  `$defs`), drop `$defs`/`$ref`, and collapse deeply nested nodes without
+  diagnostics. Even below that threshold, live wire inspection shows
+  `openai/codex` emits namespaced MCP tools with `strict: false` and strips
+  bounds keywords (`minimum`/`maximum`/`minLength`), so server-side Layer-4
+  validation (`C27`) remains mandatory.
 - Keep `oneOf`/`anyOf` branches free of type constraints when possible: hoist
   `properties` to the root and use branches only for presence exclusivity
   (`required`).
