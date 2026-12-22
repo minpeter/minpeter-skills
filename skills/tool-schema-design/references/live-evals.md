@@ -132,12 +132,27 @@ Never summarize a live benchmark with a single pass rate. Report:
 
 ## Pair live agent runs with direct protocol & security probes
 
-Supplement stochastic LLM runs with deterministic JSON-RPC probes that assert
+Supplement stochastic LLM runs with deterministic JSON-RPC probes using
+[`../scripts/probe_mcp_server.py`](../scripts/probe_mcp_server.py) to assert
 exact wire invariants in milliseconds:
+
+```bash
+python3 skills/tool-schema-design/scripts/probe_mcp_server.py \
+  --protocol-version 2026-07-28 \
+  --probe-null-noarg \
+  --probe-hidden-tool <hidden_tool_name> \
+  --probe-flag-smuggle <cli_tool>:<path_arg> \
+  -- <mcp-server-cmd> [args...]
+```
+
+The active probe asserts:
 
 - `server/discover` and `tools/list` under MCP `2026-07-28` return
   `resultType: "complete"`, `ttlMs`, and `cacheScope` (`"public"` on discover,
   `"private"` on list); unknown `protocolVersion` returns `-32022`.
+- Back-to-back `tools/list` responses are byte-identical (`C35`) and pass
+  [`../scripts/lint_tool_schemas.py`](../scripts/lint_tool_schemas.py).
+- Read-only no-arg tools accept `arguments: null` (`--probe-null-noarg`, `C01`).
 - CLI-wrapping tools reject leading-`-` positional values (e.g.,
   `"--audit-tui"`) with `VALIDATION_ERROR` and zero subprocess execution.
 - Hidden profile-gated tools fail `tools/call` with authorization/not-found

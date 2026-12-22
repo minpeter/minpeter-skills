@@ -28,7 +28,7 @@ object that every provider accepts.
 | Shipping MCP servers or large catalogs (budgets, caching, `defer_loading`, Code Mode, Tasks) | [`references/mcp-hosts.md`](references/mcp-hosts.md) → [`references/conformance.md`](references/conformance.md) (Group D) |
 | Hardening against untrusted definitions, flag smuggling, ReDoS, or streaming bypasses | [`references/security.md`](references/security.md) → [`references/conformance.md`](references/conformance.md) (Group C + C39–C43) / [`references/deep-dive.md`](references/deep-dive.md) |
 | Verifying real-model accuracy across harnesses (`Before → Candidate → Post-Fix`) | [`references/live-evals.md`](references/live-evals.md) → run [`scripts/mcp_telemetry_proxy.py`](scripts/mcp_telemetry_proxy.py) |
-| Mechanically linting an MCP `tools/list` or tool catalog (C01/C06/C19/C33/C34/C35/C41) | Run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) |
+| Mechanically linting an MCP catalog or probing a live stdio MCP server (`C01`/`C34`/`C35`/`C41`/`C42`) | Run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) or [`scripts/probe_mcp_server.py`](scripts/probe_mcp_server.py) |
 
 ## §1 Fast path (8 rules for tool authors)
 

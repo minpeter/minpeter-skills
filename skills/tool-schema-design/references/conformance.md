@@ -441,7 +441,8 @@ unsafe patterns degrade safely without event-loop stalls.
 
 Run paired `Before -> Candidate` (and `Post-Fix`) end-to-end tasks through
 real agent harnesses across both `2025-11-25` and `2026-07-28` MCP clients and
-multiple model families using [`../scripts/mcp_telemetry_proxy.py`](../scripts/mcp_telemetry_proxy.py)
+multiple model families using [`../scripts/mcp_telemetry_proxy.py`](../scripts/mcp_telemetry_proxy.py),
+[`../scripts/probe_mcp_server.py`](../scripts/probe_mcp_server.py),
 and the 9 scenario archetypes in [`live-evals.md`](live-evals.md). Verify pass
 rate, median/mean steps, unexpected failure rate, and wire budgets without
 regressions.
