@@ -141,6 +141,47 @@ class TestLintToolSchemas(unittest.TestCase):
         codes = {f["code"] for f in rep["findings"]}
         self.assertIn("OUTPUT_SAMPLE_MISMATCH", codes)
 
+    def test_c41_2026_envelope_validation(self):
+        missing = {"tools": [_valid_tool()]}
+        rep_bad = lint_mod.lint_catalog(missing, protocol_version="2026-07-28")
+        bad_codes = {f["code"] for f in rep_bad["findings"]}
+        self.assertIn("C41_MISSING_RESULT_TYPE", bad_codes)
+        self.assertIn("C41_INVALID_TTL_MS", bad_codes)
+        self.assertIn("C41_INVALID_CACHE_SCOPE", bad_codes)
+
+        good = {
+            "result": {
+                "resultType": "complete",
+                "ttlMs": 300000,
+                "cacheScope": "private",
+                "tools": [_valid_tool()],
+            }
+        }
+        rep_ok = lint_mod.lint_catalog(good, protocol_version="2026-07-28")
+        self.assertEqual(rep_ok["summary"]["errors"], 0)
+
+    def test_hoisted_properties_presence_only_anyof_branches_allowed(self):
+        t = _valid_tool("lookup_item")
+        t["inputSchema"] = {
+            "type": "object",
+            "properties": {"id": {"type": "string"}, "slug": {"type": "string"}},
+            "anyOf": [{"required": ["id"]}, {"required": ["slug"]}],
+            "additionalProperties": False,
+        }
+        rep = lint_mod.lint_catalog([t])
+        self.assertEqual(rep["summary"]["errors"], 0)
+
+        t_bad = _valid_tool("lookup_bad")
+        t_bad["inputSchema"] = {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "anyOf": [{"required": ["missing_prop"]}],
+            "additionalProperties": False,
+        }
+        rep_bad = lint_mod.lint_catalog([t_bad])
+        codes = {f["code"] for f in rep_bad["findings"]}
+        self.assertIn("REQUIRED_NOT_IN_PROPERTIES", codes)
+
 
 if __name__ == "__main__":
     unittest.main()

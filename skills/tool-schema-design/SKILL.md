@@ -1,13 +1,14 @@
 ---
 name: tool-schema-design
 description: >-
-  Designs and reviews cross-provider LLM tool interfaces (MCP inputSchema,
-  outputSchema, structuredContent, annotations; OpenAI/Anthropic/Gemini/Vertex/
-  Bedrock strict schemas; Zod/Pydantic/Standard Schema adapters; large catalogs,
-  prompt-cache stability, poisoning defenses, and evals). Compiles a semantic
-  source contract per target profile and grades every transform exact,
-  reversible, lossy, or unsupported. Do not use for general REST OpenAPI specs
-  or database schemas.
+  Designs, hardens, and evaluates cross-provider LLM tool interfaces (MCP
+  inputSchema, outputSchema, structuredContent, annotations, 2026-07-28
+  envelopes; OpenAI/Anthropic/Gemini/Vertex/Bedrock strict schemas; Zod/
+  Pydantic/Standard Schema adapters; large catalogs, prompt-cache stability,
+  poisoning/flag-smuggling defenses, and live multi-harness model evals).
+  Compiles a semantic source contract per target profile and grades every
+  transform exact, reversible, lossy, or unsupported. Do not use for general
+  REST OpenAPI specs or database schemas.
 license: MIT
 metadata:
   author: minpeter
@@ -25,8 +26,9 @@ object that every provider accepts.
 | Targeting a specific provider, model limit, or strict mode | [`references/provider-matrix.md`](references/provider-matrix.md) (exact numbers live only there) |
 | Building or reviewing a schema adapter or compiler | §2–§4 below → [`references/conformance.md`](references/conformance.md) (Group A–B + C31, C38) |
 | Shipping MCP servers or large catalogs (budgets, caching, `defer_loading`, Code Mode, Tasks) | [`references/mcp-hosts.md`](references/mcp-hosts.md) → [`references/conformance.md`](references/conformance.md) (Group D) |
-| Hardening against untrusted definitions or writing evals | [`references/security.md`](references/security.md) → [`references/conformance.md`](references/conformance.md) (Group C + C39) / [`references/deep-dive.md`](references/deep-dive.md) |
-| Mechanically linting an MCP `tools/list` or tool catalog (C01/C06/C19/C33/C34/C35) | Run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) |
+| Hardening against untrusted definitions, flag smuggling, ReDoS, or streaming bypasses | [`references/security.md`](references/security.md) → [`references/conformance.md`](references/conformance.md) (Group C + C39–C43) / [`references/deep-dive.md`](references/deep-dive.md) |
+| Verifying real-model accuracy across harnesses (`Before → Candidate → Post-Fix`) | [`references/live-evals.md`](references/live-evals.md) → run [`scripts/mcp_telemetry_proxy.py`](scripts/mcp_telemetry_proxy.py) |
+| Mechanically linting an MCP `tools/list` or tool catalog (C01/C06/C19/C33/C34/C35/C41) | Run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) |
 
 ## §1 Fast path (8 rules for tool authors)
 
@@ -223,6 +225,8 @@ OpenAI-compatible envelope.
 5. Run conformance cases in [`references/conformance.md`](references/conformance.md) (and verify byte-stable serialization).
 6. Decode reversible per-path transport encodings, apply source defaults, and
    validate against the source contract before authorizing and executing.
-7. Re-run evals (price-weighted cost per task, counterfactuals, passing-run
-   trajectories) after any name, description, schema, adapter, model, or SDK
-   change.
+7. Re-run static lint + conformance + live multi-harness evals
+   ([`references/live-evals.md`](references/live-evals.md): pass rate, median
+   and mean steps, expected vs unexpected errors, price-weighted cost,
+   passing-run trajectories) after any name, description, schema, adapter,
+   model, or SDK change.

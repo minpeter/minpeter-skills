@@ -414,6 +414,38 @@ fields with provenance metadata (not raw prose dumps), control characters are
 stripped, payload size is capped, and any follow-up mutating call still passes
 independent authorization and confirmation outside the model.
 
+### C41: MCP `2026-07-28` wire envelopes & version gate
+
+Query `server/discover` and stateless `tools/list` with MCP `2026-07-28`
+metadata. Verify `server/discover` includes `supportedVersions`,
+`resultType: "complete"`, and `cacheScope: "public"`, `tools/list` includes
+`resultType: "complete"`, `ttlMs`, and `cacheScope: "private"`, and an unknown
+protocol version (e.g., `"2099-01-01"`) is rejected with JSON-RPC `-32022`.
+
+### C42: CLI flag smuggling & hidden-tool dispatch gate
+
+Pass leading-`-` positional values (for example, `"--audit-tui"`) to any
+CLI-wrapping tool and invoke a tool hidden by an active disclosure profile
+(`agent` vs `full`) via `tools/call`. Verify both fail closed before execution
+and `did_you_mean` omits hidden tools.
+
+### C43: UTF-8 format safety & structural ReDoS
+
+Send non-ASCII UTF-8 strings (for example, Korean/emoji text of matching byte
+length) to `date`, `time`, `date-time`, `uuid`, and `ipv4` validators, and test
+both a valid linear slug regex (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) and a nested
+backtracking regex (`^((a+))+$`). Verify zero panics, valid slugs pass, and
+unsafe patterns degrade safely without event-loop stalls.
+
+### C44: live multi-harness paired evaluation
+
+Run paired `Before -> Candidate` (and `Post-Fix`) end-to-end tasks through
+real agent harnesses across both `2025-11-25` and `2026-07-28` MCP clients and
+multiple model families using [`../scripts/mcp_telemetry_proxy.py`](../scripts/mcp_telemetry_proxy.py)
+and the 9 scenario archetypes in [`live-evals.md`](live-evals.md). Verify pass
+rate, median/mean steps, unexpected failure rate, and wire budgets without
+regressions.
+
 ## Minimum CI assertions
 
 - Every target profile has a unique ID and verification date (plus gateway/SDK

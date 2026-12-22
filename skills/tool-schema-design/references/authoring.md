@@ -127,6 +127,21 @@ Core rules:
   tool constrained by a Lark or regex grammar (e.g., OpenAI `custom` tools).
   The four-layer model still applies: the grammar is the source contract and
   your parser is the runtime validator.
+- **Closed-schema parity guard**: when tightening an existing tool with
+  `additionalProperties: false` or compacting a wide schema below host budgets
+  (`C34`), audit **every** field and union shape accepted by the underlying
+  executor (for example, batch/flow step fields or tuple `[x, y]` vs object
+  `{x, y}` coordinates). If a strict wire profile cannot express a polymorphic
+  branch cleanly or exceeds the 5,000B budget, project to a canonical wire shape
+  with explicit diagnostics while preserving the full union in the Layer-4
+  runtime validator.
+- **Blank/null no-arg tolerance**: some models and harnesses send
+  `arguments: null` or `""` for zero-argument tools; normalize both to `{}`
+  before validation only when the tool has zero required fields.
+- **Multi-mode safety guards**: when a tool exposes `dry_run`, `max_credits`,
+  or spend/rate limits alongside a `mode` selector, enforce those guards across
+  **every** mode branch — never let one branch skip `dry_run` and execute a
+  real billed mutation.
 
 ## Concrete transformation examples (Before → After)
 
@@ -306,6 +321,10 @@ Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
   **`fixable`** (caller/input error such as `VALIDATION_ERROR` where the model
   must change arguments per `retry_hint` rather than blind-retrying). Never mark
   transient backend/timeout failures as non-retryable `INTERNAL_ERROR`.
+- **Ambiguous mutation timeouts**: a timeout on a mutating operation (tap,
+  write, delete, payment) has an unknown side-effect state — mark it
+  `retryable: false` with an explicit ambiguous outcome field (`outcome:
+  "ambiguous"`) rather than `retryable: true`.
 - For validation and prerequisite failures, enumerate allowed values,
   did-you-mean parameter suggestions, or the exact recovery command (never just
   "field is required", which triggers blind guessing loops).
@@ -324,10 +343,11 @@ Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
 - **Golden wire-schema snapshots**: compile every tool against every target
   profile and diff byte-identical snapshots in CI (`C31` in
   [`conformance.md`](conformance.md)).
-- **Protocol & runtime inspection**: run **MCP Inspector** for schema/metadata
-  linting, **FastMCP** (or in-memory JSON-RPC harnesses) for handler integration
-  tests, and mock providers (e.g., Vercel AI SDK mock language models) for
-  deterministic tool-selection and argument-decoding tests.
+- **Live multi-harness model evals**: run paired `Before -> Candidate` real-model
+  tasks across `2025-11-25` and `2026-07-28` MCP hosts using
+  [`../scripts/mcp_telemetry_proxy.py`](../scripts/mcp_telemetry_proxy.py) and
+  [`live-evals.md`](live-evals.md) to catch protocol divergence, compaction
+  regressions, and error-recovery loops that static checks miss.
 
 ## Schema evolution
 
