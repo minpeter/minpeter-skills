@@ -82,6 +82,14 @@ Tool definitions and schemas sit in the cached static prefix of every turn.
 - Treat deferred/lazy loading as a deliberate cache-miss tradeoff unless the
   provider supports cache-preserving retrieval (e.g., Gemini API Tool Retrieval
   [preview, `v1beta`, Interactions API] or OpenAI `allowed_tools`).
+- **Gateway routing vs sticky KV caches**: quality-based per-turn routers (such
+  as [OpenRouter Auto Exacto](https://openrouter.ai/docs/guides/routing/auto-exacto))
+  can override sticky provider routing mid-session and trigger KV cache misses
+  on large tool prefixes. For large static catalogs where cache hit rate
+  dominates, opt into sticky price routing (`provider.sort: "price"` /
+  `:floor`); if you need both quality routing and low cold-start cost, shrink
+  the static prefix with `defer_loading: true` (details in
+  [`provider-matrix.md`](provider-matrix.md)).
 
 ## Scaling catalogs: `defer_loading`, `input_examples`, and Code Mode
 

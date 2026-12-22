@@ -139,6 +139,25 @@ Never summarize a live benchmark with a single pass rate. Report:
 - **Transient transport separation**: when an upstream gateway returns HTTP
   `5xx` / timeout before any tool call, record the incident transparently and
   re-run the affected cell; never silently drop schema or model failures.
+- **Gateway & parser error taxonomy** (modeled on
+  [OpenRouter Auto Exacto](https://openrouter.ai/docs/guides/routing/auto-exacto);
+  check `https://openrouter.ai/docs/guides/routing/auto-exacto.md` for live
+  updates):
+  - Bucket hard per-call failures cleanly into `InvalidJson`, `UnknownName`,
+    `MissingName`, and `SchemaMismatch`, and aggregate error rates at the
+    **request level** (`errored_requests / tool_call_requests`) so parallel
+    fan-out does not dilute failures.
+  - Track response-level parser leaks (`NameLeakedInContent` and
+    `UnparsedToolCall` when assistant prose opens with a requested tool name or
+    native tool-call syntax) separately from hard call errors to catch broken
+    serving parsers.
+  - Exclude caller/schema confounders from provider error rates: mark trailing
+    unparseable calls cut off by `finish_reason: length` / `max_tokens` /
+    `incomplete` as `truncated-arguments`, and mark uncompilable or throwing
+    caller schemas as `unvalidatable-schema`.
+  - When benchmarking multi-provider gateways, **pin a single provider endpoint
+    with no fallback** per run (keeping unpinned default routing as a separate
+    baseline) so silent fallback cannot mask degraded endpoints.
 
 ## Pair live agent runs with direct protocol & security probes
 
