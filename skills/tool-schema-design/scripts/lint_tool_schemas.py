@@ -12,6 +12,8 @@ Enforces core structural, security, and host-budget invariants from tool-schema-
   - C34: per-tool normalized inputSchema byte budget (Codex compaction guard, default 5000 B)
   - C35: catalog-wide serialized byte budget (tools + instructions, default 65536 B) and
          optional --check-canonical key-ordering verification
+  - C41: optional --protocol-version 2026-07-28 check for stateless tools/list envelopes
+         (resultType, ttlMs, cacheScope)
   - Optional --samples <file.json> outputSchema sample conformance verification
 """
 
@@ -126,6 +128,7 @@ def _walk_schema(
     findings: List[Dict[str, str]],
     tool_name: str,
     is_output: bool = False,
+    inherited_props: Optional[Dict[str, Any]] = None,
 ) -> None:
     def _add(severity: str, code: str, message: str) -> None:
         findings.append(
@@ -210,6 +213,14 @@ def _walk_schema(
             _add("error", "INVALID_PROPERTIES", "'properties' must be an object mapping field names to schemas.")
             props = {}
         props = props or {}
+        effective_props = {**(inherited_props or {}), **props}
+        is_presence_only_branch = (
+            inherited_props is not None
+            and "properties" not in node
+            and node_type is None
+            and "additionalProperties" not in node
+            and "patternProperties" not in node
+        )
 
         req = node.get("required")
         if req is not None:
@@ -224,7 +235,7 @@ def _walk_schema(
                     if item in seen_req:
                         _add("error", "DUPLICATE_REQUIRED", f"Duplicate entry in required: {item}")
                     seen_req.add(item)
-                    if item not in props:
+                    if item not in effective_props:
                         _add("error", "REQUIRED_NOT_IN_PROPERTIES", f"required field '{item}' is missing from properties.")
 
         ap_present = "additionalProperties" in node
@@ -236,7 +247,7 @@ def _walk_schema(
                 f"'additionalProperties' must be a boolean or schema object, got {type(ap).__name__}.",
             )
         else:
-            if not allow_open_objects and not is_output:
+            if not allow_open_objects and not is_output and not is_presence_only_branch:
                 if ap is None:
                     _add(
                         "error",
@@ -340,6 +351,7 @@ def _walk_schema(
                 is_output=is_output,
             )
 
+    branch_parent_props = node.get("properties") if isinstance(node.get("properties"), dict) else inherited_props
     for comp_key in ("anyOf", "oneOf", "allOf"):
         if comp_key in node:
             branches = node.get(comp_key)
@@ -356,6 +368,7 @@ def _walk_schema(
                         findings=findings,
                         tool_name=tool_name,
                         is_output=is_output,
+                        inherited_props=branch_parent_props,
                     )
 
     for defs_key in ("$defs", "definitions", "defs"):
@@ -455,6 +468,7 @@ def lint_catalog(
     max_desc_chars: int = 700,
     allow_open_objects: bool = False,
     check_canonical: bool = False,
+    protocol_version: Optional[str] = None,
     samples: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     raw_tools, instructions = _extract_tools_and_instructions(doc)
@@ -463,6 +477,51 @@ def lint_catalog(
     tool_metrics: List[Dict[str, Any]] = []
     valid_tools: List[Dict[str, Any]] = []
     output_schemas_by_name: Dict[str, Dict[str, Any]] = {}
+
+    if protocol_version == "2026-07-28":
+        envelope = doc.get("result") if isinstance(doc, dict) and isinstance(doc.get("result"), dict) else doc
+        if not isinstance(envelope, dict):
+            findings.append(
+                {
+                    "tool": "<catalog>",
+                    "severity": "error",
+                    "code": "C41_MISSING_2026_ENVELOPE",
+                    "path": "$",
+                    "message": "MCP 2026-07-28 tools/list response must be an object with resultType, ttlMs, and cacheScope.",
+                }
+            )
+        else:
+            if envelope.get("resultType") != "complete":
+                findings.append(
+                    {
+                        "tool": "<catalog>",
+                        "severity": "error",
+                        "code": "C41_MISSING_RESULT_TYPE",
+                        "path": "$/resultType",
+                        "message": "MCP 2026-07-28 tools/list response must include resultType: 'complete'.",
+                    }
+                )
+            ttl = envelope.get("ttlMs")
+            if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl <= 0:
+                findings.append(
+                    {
+                        "tool": "<catalog>",
+                        "severity": "error",
+                        "code": "C41_INVALID_TTL_MS",
+                        "path": "$/ttlMs",
+                        "message": "MCP 2026-07-28 tools/list response must include a positive integer ttlMs.",
+                    }
+                )
+            if envelope.get("cacheScope") not in ("public", "private"):
+                findings.append(
+                    {
+                        "tool": "<catalog>",
+                        "severity": "error",
+                        "code": "C41_INVALID_CACHE_SCOPE",
+                        "path": "$/cacheScope",
+                        "message": "MCP 2026-07-28 tools/list response must include cacheScope ('public' or 'private').",
+                    }
+                )
 
     if instructions:
         _check_control_chars(instructions, tool_name="<catalog>", path="$/instructions", findings=findings)
@@ -666,6 +725,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--max-desc-chars", type=int, default=700, help="Advisory description length ceiling in chars.")
     parser.add_argument("--allow-open-objects", action="store_true", help="Do not fail on missing additionalProperties: false.")
     parser.add_argument("--check-canonical", action="store_true", help="Warn if input JSON object keys are not canonically sorted (C35).")
+    parser.add_argument("--protocol-version", default=None, choices=["2025-11-25", "2026-07-28"], help="Optional MCP protocol version envelope checks (e.g. 2026-07-28 C41).")
     parser.add_argument("--samples", default=None, help="Optional JSON file mapping tool names to sample response payload(s) validated against outputSchema.")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Output machine-readable JSON.")
     parser.add_argument("--fail-on-warning", action="store_true", help="Exit 1 on warnings as well as errors.")
@@ -682,6 +742,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_desc_chars=args.max_desc_chars,
         allow_open_objects=args.allow_open_objects,
         check_canonical=args.check_canonical,
+        protocol_version=args.protocol_version,
         samples=samples_doc,
     )
 

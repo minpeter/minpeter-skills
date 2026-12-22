@@ -55,21 +55,51 @@ trigger follow-up mutations or data exfiltration (`C40` in
 - Cap returned payload size and strip terminal/bidi control characters before
   inserting tool outputs into the model context.
 
-## External `$ref` SSRF and schema-validation DoS
+## External `$ref` SSRF, ReDoS, and validator safety
 
 - Forbid automatic dereferencing of `http://`, `https://`, or `file://` `$ref`
-  and `$id` URIs during compilation or validation (`C19`, `C33`).
-- Fail closed and enforce bounded schema size, nesting depth, and regex
-  evaluation time (guarding against catastrophic backtracking in `pattern` and
-  deeply nested `anyOf`/`oneOf` composition).
+  and `$dynamicRef` URIs during compilation or validation (`C19`, `C33`). Allow
+  local root `$ref: "#"` with cycle detection, follow chained local `$ref`s
+  while evaluating Draft 2020-12 sibling keywords, and distinguish identifier
+  `$id` from external dereferencing.
+- Fail closed on unbounded schema size and nesting depth (`MAX_COMPILE_DEPTH`
+  guard), and guard against catastrophic regex backtracking using **structural
+  ReDoS analysis** (catching nested quantifiers, overlapping alternation, and
+  polynomial backtracking such as `^((a+))+$` without falsely blocking linear
+  delimited slugs like `^[a-z0-9]+(?:-[a-z0-9]+)*$`). When an untrusted schema
+  pattern is unsafe, emit a warning and skip regex matching rather than bricking
+  valid tool calls with `retryable: false`.
+- **Match regex dialects honestly**: never pre-reject valid RE2 / server-side
+  search patterns (such as `(?i)todo`, `foo\-bar`, or `(?P<name>...)`) with a
+  JavaScript `/u` syntax check.
+- **UTF-8 char-boundary safety (`C43`)**: in systems languages (Rust, Go, C++),
+  verify `is_ascii()` or character boundaries before slicing strings inside
+  `date`, `time`, `date-time`, `uuid`, or `ipv4` format validators so non-ASCII
+  UTF-8 inputs never panic the server.
 
-## Streaming arguments (`eager_input_streaming`)
+## CLI-wrapping flag smuggling & prompt-interpolated tool names
+
+- **CLI flag smuggling (`C42`)**: MCP tools that spawn a CLI subprocess must
+  reject leading-`-` positional path/target arguments (for example,
+  `"--audit-tui"` or `"--cmd=..."`), pass `--` before positional operands, and
+  dispatch the subcommand strictly from `argv[0]` rather than scanning flags
+  anywhere in `argv`.
+- **Raw `tool.name` prompt injection**: gateways and middlewares that render
+  tool catalogs into system prompts (for example, `## Tool: {name}`) must
+  validate `tool.name` against `^[a-zA-Z0-9_-]{1,64}$` before interpolation so
+  newlines or prompt directives inside a tool name cannot escape into system
+  instructions.
+
+## Streaming arguments & forced `toolChoice` (`C39`)
 
 When a provider supports streaming partial tool arguments before validation
 completes (e.g., Anthropic per-tool `eager_input_streaming`), arguments may
 arrive as partial or invalid JSON. Never execute side effects on streamed
-chunks; run the source-contract validator only after the complete argument
-object arrives (`C39` in [`conformance.md`](conformance.md)).
+chunks; buffer `tool-input` deltas and run the source-contract validator only
+after the complete argument object arrives (`C39` in
+[`conformance.md`](conformance.md)). Enforce `validateToolCalls: "reject"` on
+**forced `toolChoice`** (`required` or named-tool) streaming paths identically
+to `auto` paths — forced tool choice is a common validation-bypass blind spot.
 
 ## Non-JSON and embedded-UI boundaries
 

@@ -29,8 +29,29 @@ For dual-era servers supporting both `2026-07-28` and `2025-11-25`, clamp
 `initialize` negotiation to `<= 2025-11-25` (or reject when the 2026 header is
 set), require `params._meta["io.modelcontextprotocol/protocolVersion"]` and
 `params._meta["io.modelcontextprotocol/clientCapabilities"]` on 2026 requests,
-and return a bare `{}` for legacy `ping` (official TS SDK
-`EmptyResultSchema` is strict).
+reject unknown protocol versions with JSON-RPC `-32022`, and return a bare `{}`
+for legacy `ping` (official TS SDK `EmptyResultSchema` is strict).
+
+**Mandatory `2026-07-28` discovery & list envelopes (`C41`)**: if a server
+advertises `2026-07-28` in `server/discover` (`supportedVersions`,
+`resultType: "complete"`, `cacheScope: "public"`), it **must** also include
+`resultType: "complete"`, `ttlMs`, and `cacheScope: "private"` on stateless
+`tools/list` responses. Omitting `resultType` silently passes `2025-11-25`
+clients and unit tests while causing `100%` tool-discovery failure in strict
+`2026-07-28` clients.
+
+## Profile disclosure, hidden-tool gating & framing
+
+- **Enforce hidden-tool membership on `tools/call` (`C42`)**: hiding tools from
+  `tools/list` via a profile or tool-group filter (for example, `agent` vs
+  `full`) is **not** access control. Validate `tools/call` against the active
+  filtered catalog before schema validation or dispatch, return an authorization
+  or unknown-tool denial for hidden tools, and restrict `did_you_mean`
+  suggestions strictly to currently enabled tools.
+- **Incremental multi-frame cap**: when framing stdio JSON-RPC streams, parse
+  buffered chunks incrementally and enforce `maxFrameBytes` per frame — never
+  reject an entire multi-frame chunk whose combined byte length exceeds the
+  single-frame limit.
 
 ## `outputSchema` and `structuredContent`
 
