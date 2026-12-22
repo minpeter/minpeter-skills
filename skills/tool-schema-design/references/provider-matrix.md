@@ -50,7 +50,7 @@ row-level label; the ledger does not turn an example into a support guarantee.
 | `qwen.dashscope.chat.function` | `documented` | [Qwen OpenAI-compatible API](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions), [Structured output](https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output) |
 | `glm.zai.chat.function` | `documented` | [Z.AI chat completion](https://docs.z.ai/api-reference/llm/chat-completion), [Function calling](https://docs.z.ai/guides/capabilities/function-calling) |
 | `kimi.moonshot.chat.function` | `documented` | [Kimi chat API](https://platform.kimi.ai/docs/api/chat), [response_format guide](https://platform.kimi.ai/docs/guide/response_format) |
-| `openrouter.chat.function` | `documented` | [OpenRouter API](https://openrouter.ai/docs) (route-dependent) |
+| `openrouter.chat.function` | `documented` | [OpenRouter API](https://openrouter.ai/docs), [Auto Exacto](https://openrouter.ai/docs/guides/routing/auto-exacto) (re-verified 2026-12-23; live Markdown at `.md`) |
 | `litellm.proxy.function` | `source-code` | `BerriAI/litellm` (`cbe95ee2`, 2026-12-18) |
 | `vercel.ai-sdk.tool` | `source-code` | `vercel/ai` (`ai@7.1.14`, `@ai-sdk/openai@4.0.140`, 2026-12-18) |
 | `vllm.openai.chat.function` | `source-code` | `vllm-project/vllm` (`956def40`, 2026-12-18) |
@@ -84,7 +84,7 @@ row-level label; the ledger does not turn an example into a support guarantee.
 | `qwen.dashscope.chat.function` | OpenAI-compatible; `strict` documented only on `response_format`, not per-tool | JSON Schema; undocumented on tools | Unknown | **Silent fallback**: unsupported models/multimodal fall back to `json_object` (200, unconstrained by schema) on `response_format` | Test on target model |
 | `glm.zai.chat.function` | Z.AI Chat API; no per-tool `strict` or `response_format.json_schema` documented | Standard `tools` | Unknown | Only `json_object` and `tool_choice: "auto"` documented | Test on target model |
 | `kimi.moonshot.chat.function` | Kimi Chat API; **`strict` defaults to `true`** | Follows MFJS subset | Follows MFJS subset | **Silent 200**: non-MFJS schemas (`anyOf`/`oneOf`/`$ref`) may return 200 with no warning | Test on target model |
-| `openrouter.chat.function` | Aggregator; depends on routed downstream endpoint | Downstream-dependent | Downstream-dependent | May strip `strict` or drop unsupported params depending on route | Pin downstream provider |
+| `openrouter.chat.function` | Aggregator; **Auto Exacto** runs by default on every tool-calling request, reordering providers by live throughput, tool-call error rate, and endpoint-pinned benchmarks | Downstream-dependent | Downstream-dependent | Auto Exacto validates tool calls with `@cfworker/json-schema` pinned to **Draft 7** + V8 `RegExp` (Draft 2019-09/2020-12 keywords like `unevaluatedProperties`/`$dynamicRef` are unenforced; non-JS regexes become `unvalidatable-schema`). Per-turn reordering can override sticky prompt-cache routing | Pin downstream provider or inspect Auto Exacto scores |
 | `litellm.proxy.function` | Gateway / SDK translator | Downstream-dependent | Downstream-dependent | Can strip `strict` across translations; pin version and inspect output | Test per route |
 | `vercel.ai-sdk.tool` | `ai@7.1.14` + provider packages | Per-provider normalizer; `zod4Schema` uses `io: "input"` | Provider-specific | Emits compatibility warnings; tool `strict` defaults to unset/omitted in source | Empty closed object |
 | `vllm.openai.chat.function` | Self-hosted; depends on parser + grammar backend (`xgrammar`/`llguidance`/`outlines`) | Backend/parser-dependent | Backend-dependent | Structural tags skip parameter constraints when `function.strict` is `false` | Test with exact parser |
@@ -137,6 +137,7 @@ row-level label; the ledger does not turn an example into a support guarantee.
 
 ### Aggregators and self-hosted engines
 - For OpenRouter, LiteLLM, and Vercel AI SDK, pin **both** the gateway/SDK version and the downstream provider/model. Inspect post-translation wire schemas for silently dropped `strict` flags or stripped keywords.
+- **OpenRouter Auto Exacto vs prompt caching** ([live doc](https://openrouter.ai/docs/guides/routing/auto-exacto), Markdown: `https://openrouter.ai/docs/guides/routing/auto-exacto.md`): Auto Exacto is enabled by default on requests with `tools` and reorders providers per turn using live throughput, request-level Tool Call Error Rate (Draft 7 via `@cfworker/json-schema` + V8 `RegExp`), and endpoint-pinned benchmarks (`TCF` ≥ 2,402 samples + `GPQA Diamond Unsaturated` ≥ 50 questions; derank below initial ~21-day median minus `2σ`). Because per-turn reordering can break sticky routing and wipe mid-session KV caches on large tool prefixes, opt out when cache hit rate dominates (`provider.sort: "price"`, `:floor` variant, or account default sort) — or keep Auto Exacto and shrink the cached prefix with OpenRouter Tool Search (`defer_loading: true`).
 - For vLLM and SGLang, pin engine commit, tool parser, grammar backend (`xgrammar`/`llguidance`/`outlines`), and tokenizer/template. Verify `function.strict` behavior with structural tags.
 - **Host normalizers**: `openai/codex` (`codex-rs`) runs progressive compaction (default configurable threshold **5,000 bytes**, max depth **3**): stripping descriptions, dropping `$defs`/`$ref`, collapsing depth >=3 nodes, and `prune_schema_compositions` (each pass runs only if the previous stays over budget; see `C34`). Confirmed `live-tested` on `codex-cli 0.178.0` (2026-12-23): a `7,269 B` tool schema was silently compacted to `1,376 B` with every parameter description stripped (including inside `$defs`) while retaining `required`/`type`/`enum`; namespaced MCP tools were emitted with `strict: false`, and even `< 5,000 B` schemas had `minimum`, `maximum`, and `minLength` stripped on the wire.
 
@@ -153,6 +154,7 @@ Accessed **2026-12-18**:
 - xAI / Grok: https://docs.grok.com
 - Fireworks: https://docs.fireworks.ai/guides/function-calling · https://docs.fireworks.ai/structured-responses/structured-response-formatting
 - Mistral / Qwen / GLM / Kimi: https://docs.mistral.ai/api/endpoint/chat · https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output · https://docs.z.ai/api-reference/llm/chat-completion · https://platform.kimi.ai/docs/guide/response_format
+- OpenRouter: https://openrouter.ai/docs/guides/routing/auto-exacto (live Markdown: https://openrouter.ai/docs/guides/routing/auto-exacto.md · index: https://openrouter.ai/docs/llms.txt)
 - Grammar backends: https://github.com/mlc-ai/xgrammar · https://github.com/guidance-ai/llguidance
 - MCP `2026-07-28`: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
 
