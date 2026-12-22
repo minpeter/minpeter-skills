@@ -22,7 +22,10 @@ Record each case with these fields:
   "schema_validation": "accepted | rejected | unknown",
   "generation_enforcement": "full | partial | best_effort | none | unknown",
   "wire_fidelity": "exact | reversible | lossy | unsupported",
-  "decoder": "identity | null-sentinel-to-missing | none",
+  "decoder": {
+    "kind": "identity | field-rules | none",
+    "rules": [{ "path": "/field", "op": "null-sentinel-to-missing" }]
+  },
   "distinction_lost": true,
   "diagnostics": [],
   "evidence": "<official URL and stored test identifier>"
@@ -37,7 +40,7 @@ it, or an SDK may remove it before the request reaches the server.
 - `Enforcement = "runtime"` → enforced by source-contract validator after decode (`generation_enforcement` may be `"none"` or `"partial"`)
 - `Enforcement = "descriptive"` → `generation_enforcement: "best_effort"`
 - `Enforcement = "none"` → `generation_enforcement: "none"`
-- `Decoder` is `"identity" | "null-sentinel-to-missing" | "none"` in both contracts.
+- `Decoder` uses `{ "kind": "identity" }`, `{ "kind": "field-rules", "rules": [...] }`, or `{ "kind": "none" }` in both contracts so per-path decoders never corrupt required-nullable siblings.
 
 Cases are grouped by purpose: **Group A** (core adapter semantics, C01–C22),
 **Group B** (request-level limits & eval curve, C23–C26), **Group C** (runtime
@@ -64,7 +67,8 @@ Expected behavior:
 - Target accepts a genuine empty argument object, omits the parameter schema, or
   reports unsupported.
 - Adapter never invents a sentinel field.
-- MCP wire target uses the empty closed object (`{"type":"object","additionalProperties":false}`).
+- MCP wire target uses the empty closed object (`{"type":"object","properties":{},"additionalProperties":false}`).
+- OpenAI strict adds `"required": []`.
 - Cohere V2 strict target reports unsupported because no required parameter
   exists.
 
@@ -115,13 +119,17 @@ Expected behavior:
 For an all-properties-required target:
 
 - wire: required `string | null`
-- decoder: null sentinel to missing
+- decoder: `{ "kind": "field-rules", "rules": [{ "path": "/language", "op": "null-sentinel-to-missing" }] }`
 - fidelity: `reversible`
 - round trip: source missing -> wire null -> source missing
 
 The source validator must still reject explicit source null. Repeat this case
-with an enum and a `$ref`: the adapter must make the complete constrained branch
-nullable. Changing only `type` while an enum still excludes null is invalid.
+with an enum, a `$ref`, and a **mixed sibling object** (one optional
+non-nullable field + one required nullable field): the adapter must make the
+complete constrained branch nullable (changing only `type` while an enum still
+excludes `null` is invalid) and decode `null` to missing **only** on the
+optional non-nullable path without erasing explicit `null` on the required
+nullable sibling.
 
 ### C05: optional nullable
 

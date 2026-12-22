@@ -1,19 +1,13 @@
 ---
 name: tool-schema-design
 description: >-
-  Designs LLM tool interfaces (names, descriptions, input and output JSON
-  Schemas, errors, catalogs) that keep their meaning across providers. Use when
-  authoring or reviewing MCP tools (inputSchema, outputSchema,
-  structuredContent, annotations), OpenAI function or custom tools, Anthropic
-  input_schema, Gemini or Vertex FunctionDeclaration, Bedrock or other strict
-  tool modes, or Zod, Pydantic, or Standard Schema generated schemas; when
-  required, nullable, additionalProperties, anyOf, oneOf, refs, formats, or
-  limits differ across targets; when a catalog is too large (defer_loading, tool
-  search, Code Mode) or breaks prompt caching; when hardening tool definitions
-  against poisoning or rug pulls; or when building a schema adapter or tool
-  evals. Separates the semantic source contract, target profile, wire schema,
-  and runtime validator, and grades every transform exact, reversible, lossy, or
-  unsupported.
+  Designs and reviews cross-provider LLM tool interfaces (MCP inputSchema,
+  outputSchema, structuredContent, annotations; OpenAI/Anthropic/Gemini/Vertex/
+  Bedrock strict schemas; Zod/Pydantic/Standard Schema adapters; large catalogs,
+  prompt-cache stability, poisoning defenses, and evals). Compiles a semantic
+  source contract per target profile and grades every transform exact,
+  reversible, lossy, or unsupported. Do not use for general REST OpenAPI specs
+  or database schemas.
 license: MIT
 metadata:
   author: minpeter
@@ -32,12 +26,14 @@ object that every provider accepts.
 | Building or reviewing a schema adapter or compiler | §2–§4 below → [`references/conformance.md`](references/conformance.md) (Group A–B + C31, C38) |
 | Shipping MCP servers or large catalogs (budgets, caching, `defer_loading`, Code Mode, Tasks) | [`references/mcp-hosts.md`](references/mcp-hosts.md) → [`references/conformance.md`](references/conformance.md) (Group D) |
 | Hardening against untrusted definitions or writing evals | [`references/security.md`](references/security.md) → [`references/conformance.md`](references/conformance.md) (Group C + C39) / [`references/deep-dive.md`](references/deep-dive.md) |
+| Mechanically linting an MCP `tools/list` or tool catalog (C01/C06/C19/C33/C34/C35) | Run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) |
 
 ## §1 Fast path (8 rules for tool authors)
 
 1. **Object root**: every portable JSON tool takes an object; a genuine
-   no-argument tool uses `{"type":"object","additionalProperties":false}`
-   (never a dummy field). For raw code/SQL/DSL, consider non-JSON CFG tools.
+   no-argument tool uses `{"type":"object","properties":{},"additionalProperties":false}`
+   (add `"required":[]` on targets like OpenAI strict; never invent a dummy
+   field). For raw code/SQL/DSL, consider non-JSON CFG tools.
 2. **Honest `required`**: mark a field required only when the application needs
    it, never because one provider's strict mode requires all wire properties.
 3. **Explicit nullability**: distinguish omitted, explicit `null`, and value.
@@ -76,7 +72,7 @@ semantic source contract
 wire schema + diagnostics + decoder
         ↓ provider/model
 returned arguments
-        ↓ decode + validate(source contract)
+        ↓ decode → apply source defaults → validate(source contract)
 trusted application input
 ```
 
@@ -119,7 +115,12 @@ rejected by default.
 ```ts
 type Fidelity = "exact" | "reversible" | "lossy" | "unsupported";
 type Enforcement = "grammar" | "runtime" | "descriptive" | "none";
-type Decoder = "identity" | "null-sentinel-to-missing" | "none";
+type DecodeOp = "null-sentinel-to-missing";
+type DecodeRule = { path: string; op: DecodeOp };
+type Decoder =
+  | { kind: "identity" }
+  | { kind: "field-rules"; rules: DecodeRule[] }
+  | { kind: "none" };
 
 type Diagnostic = {
   path: string;
@@ -138,6 +139,11 @@ type CompileResult = {
   diagnostics: Diagnostic[];
 };
 ```
+
+- Always scope decoders per JSON Pointer `path` (`field-rules`), never globally
+  across the whole tool: an object may contain both an optional non-nullable
+  field (decode wire `null` → missing) and a required nullable sibling (preserve
+  explicit `null`).
 
 - `exact`: allow.
 - `reversible`: allow only with the declared decoder and round-trip tests.
@@ -207,10 +213,12 @@ OpenAI-compatible envelope.
 1. Define the semantic source contract and record missing-vs-null semantics.
 2. Select a versioned target profile from [`references/provider-matrix.md`](references/provider-matrix.md) and compile.
 3. Confirm no unapproved `distinction_lost: true` or silent keyword drops.
-4. Check names, 5-part routing descriptions, no-arg shape, and host budgets.
+4. Check names, 5-part routing descriptions, no-arg shape, and host budgets
+   (run [`scripts/lint_tool_schemas.py`](scripts/lint_tool_schemas.py) on the
+   exported catalog).
 5. Run conformance cases in [`references/conformance.md`](references/conformance.md) (and verify byte-stable serialization).
-6. Decode reversible transport encodings and validate against the source
-   contract before authorizing and executing.
+6. Decode reversible per-path transport encodings, apply source defaults, and
+   validate against the source contract before authorizing and executing.
 7. Re-run evals (price-weighted cost per task, counterfactuals, passing-run
    trajectories) after any name, description, schema, adapter, model, or SDK
    change.

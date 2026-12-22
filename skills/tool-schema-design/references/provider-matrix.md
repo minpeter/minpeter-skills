@@ -89,8 +89,8 @@ row-level label; the ledger does not turn an example into a support guarantee.
 | `vercel.ai-sdk.tool` | `ai@7.1.14` + provider packages | Per-provider normalizer; `zod4Schema` uses `io: "input"` | Provider-specific | Emits compatibility warnings; tool `strict` defaults to unset/omitted in source | Empty closed object |
 | `vllm.openai.chat.function` | Self-hosted; depends on parser + grammar backend (`xgrammar`/`llguidance`/`outlines`) | Backend/parser-dependent | Backend-dependent | Structural tags skip parameter constraints when `function.strict` is `false` | Test with exact parser |
 | `sglang.openai.chat.function` | Self-hosted; depends on parser + grammar backend + `SGLANG_TOOL_STRICT_LEVEL` | Backend/parser-dependent | Backend-dependent | Test `SGLANG_TOOL_STRICT_LEVEL` against exact commit | Test with exact parser |
-| `mcp.2026-07-28.inputSchema` | MCP `2026-07-28` (stateless via SEP-2567/2575; JSON Schema 2020-12 via SEP-2106) | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` allows **any root** | `{"type":"object","additionalProperties":false}` |
-| `mcp.2025-11-25.inputSchema` | Legacy MCP `2025-11-25`; default Draft 2020-12 | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` must be object root | `{"type":"object","additionalProperties":false}` |
+| `mcp.2026-07-28.inputSchema` | MCP `2026-07-28` (stateless via SEP-2567/2575; JSON Schema 2020-12 via SEP-2106) | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` allows **any root** | `{"type":"object","properties":{},"additionalProperties":false}` |
+| `mcp.2025-11-25.inputSchema` | Legacy MCP `2025-11-25`; default Draft 2020-12 | JSON Schema semantics | Explicitly controllable | JSON Schema semantics; `outputSchema` must be object root | `{"type":"object","properties":{},"additionalProperties":false}` |
 
 ## Composition, refs, constraints, and limits
 

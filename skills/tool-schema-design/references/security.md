@@ -39,6 +39,21 @@ Text sanitization or filtering alone cannot establish safety:
    data where required by the domain, after risk/safety classification and
    before truncation.
 
+## Indirect prompt injection via tool outputs
+
+Even a trusted, read-only tool (web fetch, issue tracker, email reader, OCR)
+can return attacker-controlled text containing instructions that attempt to
+trigger follow-up mutations or data exfiltration.
+
+- Separate untrusted returned content from control metadata using typed
+  `structuredContent` fields and explicit provenance labels rather than raw
+  prose dumps.
+- Enforce authorization, egress allowlists, and human-confirmation policies
+  outside the model — never rely on prompt-level warnings to stop an injected
+  tool call.
+- Cap returned payload size and strip terminal/bidi control characters before
+  inserting tool outputs into the model context.
+
 ## External `$ref` SSRF and schema-validation DoS
 
 - Forbid automatic dereferencing of `http://`, `https://`, or `file://` `$ref`

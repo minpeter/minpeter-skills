@@ -114,11 +114,105 @@ Core rules:
   (e.g., cents/won with explicit unit in field name or description, such as
   `amount_krw`) or **decimal strings** (`"19.99"` with an explicit `currency`
   field) — never unscaled floating-point `number` when exactness matters.
+- **Large binaries and multimodal media**: avoid passing raw base64 blobs
+  inside JSON tool arguments (bloats context and trips host compaction budgets
+  like `C34`). Accept opaque handles (`ref://<sha256>` from an upload endpoint),
+  validated `https://` URLs, or MCP `ResourceLink` / `ImageContent` references,
+  and enforce strict size caps in the runtime validator.
 - **Non-JSON (freeform / CFG) tools**: when arguments are raw code, SQL, or a
   DSL where JSON escaping hurts accuracy, consider a provider's custom/freeform
   tool constrained by a Lark or regex grammar (e.g., OpenAI `custom` tools).
   The four-layer model still applies: the grammar is the source contract and
   your parser is the runtime validator.
+
+## Concrete transformation examples (Before → After)
+
+### 1. Optional enum + required nullable sibling → OpenAI strict (`reversible`)
+
+Source contract (`status` is optional non-nullable; `note` is required nullable):
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "status": { "type": "string", "enum": ["open", "closed"] },
+    "note": { "type": ["string", "null"] }
+  },
+  "required": ["note"],
+  "additionalProperties": false
+}
+```
+
+Compiled OpenAI strict wire schema (both `type` **and** `enum` include `null` on
+`status`; decoder applies **only** to `/status`, leaving `/note` untouched):
+
+```json
+{
+  "wireSchema": {
+    "type": "object",
+    "properties": {
+      "status": { "type": ["string", "null"], "enum": ["open", "closed", null] },
+      "note": { "type": ["string", "null"] }
+    },
+    "required": ["status", "note"],
+    "additionalProperties": false
+  },
+  "decoder": {
+    "kind": "field-rules",
+    "rules": [{ "path": "/status", "op": "null-sentinel-to-missing" }]
+  }
+}
+```
+
+### 2. Discriminated union (`oneOf` + `const`) → Anthropic strict (`C38`)
+
+```json
+{
+  "wireSchema": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": { "kind": { "const": "url" }, "url": { "type": "string" } },
+        "required": ["kind", "url"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": { "kind": { "const": "ref" }, "ref_id": { "type": "string" } },
+        "required": ["kind", "ref_id"],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "path": "/source",
+      "code": "ONEOF_LOWERED_TO_ANYOF",
+      "fidelity": "exact",
+      "enforcement": "grammar",
+      "distinction_lost": false,
+      "message": "Disjoint const-tagged oneOf lowered to anyOf for Anthropic strict.",
+      "action": "Enforce branch exclusivity in runtime validator if tags ever overlap."
+    }
+  ]
+}
+```
+
+### 3. MCP `structuredContent` + compact `TextContent` (No audit echo)
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "Created crop mediaId=493a403f (bounds 0.1..0.9)." }
+  ],
+  "structuredContent": {
+    "mediaId": "493a403f-eb2d-4bad-bd20-a1d5a4fbf4b4",
+    "sourceMediaId": "90ffb653-53e6-4ba5-b0a8-9e94ad983ba5",
+    "url": "https://flow-content.google/image/493a403f",
+    "bounds": { "top": 0.1, "left": 0.15, "bottom": 0.9, "right": 0.85 }
+  }
+}
+```
 
 ## Outputs
 
@@ -200,6 +294,10 @@ Use a small stable code set: `VALIDATION_ERROR`, `NOT_FOUND`,
 
 ## Testing toolchain
 
+- **Deterministic catalog linter**: run [`../scripts/lint_tool_schemas.py`](../scripts/lint_tool_schemas.py)
+  in CI against exported `tools/list` or tool-definition JSON to enforce C01,
+  C06, C19, C33, C34 (Codex 5,000B compaction budget), and C35 (catalog budget
+  and canonical serialization) without external dependencies.
 - **Golden wire-schema snapshots**: compile every tool against every target
   profile and diff byte-identical snapshots in CI (`C31` in
   [`conformance.md`](conformance.md)).
